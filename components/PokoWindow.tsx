@@ -146,7 +146,7 @@ export const PokoWindow = forwardRef<PokoWindowHandle, PokoWindowProps>(function
     <section
       ref={windowRef}
       className={cx(
-        "poko-window absolute flex min-h-[240px] min-w-[320px] flex-col overflow-hidden rounded-[22px] border shadow-[0_28px_100px_rgba(0,0,0,0.42)]",
+        "poko-window absolute flex min-h-[240px] min-w-[320px] flex-col overflow-hidden rounded-[22px] border shadow-[0_20px_64px_rgba(0,0,0,0.36)]",
         active && "active",
         isMaximized && "maximized",
         isDragging && "dragging",

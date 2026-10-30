@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export type GalleryImage = {
   src: string;
@@ -20,7 +20,7 @@ const classicImages: GalleryImage[] = Array.from({ length: 10 }, (_, index) => {
   };
 });
 
-const vrchatImages: GalleryImage[] = Array.from({ length: 21 }, (_, index) => {
+const vrchatImages: GalleryImage[] = Array.from({ length: 25 }, (_, index) => {
   const file = `vrchat-${String(index + 1).padStart(2, "0")}.webp`;
 
   return {
@@ -38,42 +38,62 @@ export function useGalleryImages() {
   const [isSlideshowPlaying, setIsSlideshowPlaying] = useState(true);
   const currentImage = images[currentIndex] ?? images[0];
 
+  const showImage = useCallback((index: number) => {
+    setCurrentIndex((index + images.length) % images.length);
+  }, []);
+  const nextImage = useCallback(() => {
+    setCurrentIndex((index) => (index + 1) % images.length);
+  }, []);
+  const previousImage = useCallback(() => {
+    setCurrentIndex((index) => (index - 1 + images.length) % images.length);
+  }, []);
+  const startSlideshow = useCallback(() => setIsSlideshowPlaying(true), []);
+  const stopSlideshow = useCallback(() => setIsSlideshowPlaying(false), []);
+  const toggleSlideshow = useCallback(() => setIsSlideshowPlaying((playing) => !playing), []);
+
   useEffect(() => {
     if (!isSlideshowPlaying) {
       return undefined;
     }
 
-    const interval = window.setInterval(() => {
-      setCurrentIndex((index) => (index + 1) % images.length);
-    }, 6500);
+    let interval: number | undefined;
 
-    return () => window.clearInterval(interval);
+    function stopTimer() {
+      if (interval !== undefined) {
+        window.clearInterval(interval);
+        interval = undefined;
+      }
+    }
+
+    function syncTimer() {
+      if (document.visibilityState === "visible" && interval === undefined) {
+        interval = window.setInterval(() => {
+          setCurrentIndex((index) => (index + 1) % images.length);
+        }, 6500);
+      } else if (document.visibilityState !== "visible") {
+        stopTimer();
+      }
+    }
+
+    syncTimer();
+    document.addEventListener("visibilitychange", syncTimer);
+
+    return () => {
+      stopTimer();
+      document.removeEventListener("visibilitychange", syncTimer);
+    };
   }, [isSlideshowPlaying]);
 
-  const api = useMemo(() => ({
+  return {
     images,
     currentIndex,
     currentImage,
     isSlideshowPlaying,
-    showImage(index: number) {
-      setCurrentIndex((index + images.length) % images.length);
-    },
-    nextImage() {
-      setCurrentIndex((index) => (index + 1) % images.length);
-    },
-    previousImage() {
-      setCurrentIndex((index) => (index - 1 + images.length) % images.length);
-    },
-    startSlideshow() {
-      setIsSlideshowPlaying(true);
-    },
-    stopSlideshow() {
-      setIsSlideshowPlaying(false);
-    },
-    toggleSlideshow() {
-      setIsSlideshowPlaying((playing) => !playing);
-    }
-  }), [currentImage, currentIndex, isSlideshowPlaying]);
-
-  return api;
+    showImage,
+    nextImage,
+    previousImage,
+    startSlideshow,
+    stopSlideshow,
+    toggleSlideshow
+  };
 }

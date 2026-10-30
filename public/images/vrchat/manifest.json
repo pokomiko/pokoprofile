@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-05-13T10:54:56.309Z",
+  "generatedAt": "2026-10-30T00:00:00.000Z",
   "images": [
     {
       "src": "/images/vrchat/vrchat-01.webp",
@@ -168,6 +168,38 @@
       "width": 4320,
       "height": 7680,
       "original": "VRChat_2026-03-29_22-47-53.656_4320x7680.png"
+    },
+    {
+      "src": "/images/vrchat/vrchat-22.webp",
+      "thumb": "/images/vrchat/thumbs/vrchat-22.webp",
+      "alt": "VRChat gallery 22",
+      "width": 2560,
+      "height": 1440,
+      "original": "VRChat_2026-10-10_21-56-17.098_7680x4320.png"
+    },
+    {
+      "src": "/images/vrchat/vrchat-23.webp",
+      "thumb": "/images/vrchat/thumbs/vrchat-23.webp",
+      "alt": "VRChat gallery 23",
+      "width": 1440,
+      "height": 2560,
+      "original": "VRChat_2026-10-23_20-42-00.474_4320x7680.png"
+    },
+    {
+      "src": "/images/vrchat/vrchat-24.webp",
+      "thumb": "/images/vrchat/thumbs/vrchat-24.webp",
+      "alt": "VRChat gallery 24",
+      "width": 2560,
+      "height": 1440,
+      "original": "VRChat_2026-10-23_21-09-03.513_7680x4320.png"
+    },
+    {
+      "src": "/images/vrchat/vrchat-25.webp",
+      "thumb": "/images/vrchat/thumbs/vrchat-25.webp",
+      "alt": "VRChat gallery 25",
+      "width": 2560,
+      "height": 1440,
+      "original": "VRChat_2026-10-24_22-30-03.618_7680x4320.png"
     }
   ]
 }

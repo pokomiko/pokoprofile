@@ -30,6 +30,7 @@ export const GalleryApp = forwardRef<PokoWindowHandle, GalleryAppProps>(function
     nextImage,
     previousImage,
     startSlideshow,
+    stopSlideshow,
     toggleSlideshow
   } = useGalleryImages();
 
@@ -38,8 +39,12 @@ export const GalleryApp = forwardRef<PokoWindowHandle, GalleryAppProps>(function
   }), []);
 
   useEffect(() => {
-    startSlideshow();
-  }, [startSlideshow]);
+    if (open) {
+      startSlideshow();
+    } else {
+      stopSlideshow();
+    }
+  }, [open, startSlideshow, stopSlideshow]);
 
   return (
     <PokoWindow
@@ -69,6 +74,8 @@ export const GalleryApp = forwardRef<PokoWindowHandle, GalleryAppProps>(function
             className="gallery-main-image h-full w-full object-contain"
             src={currentImage.src}
             alt={currentImage.alt}
+            loading="eager"
+            fetchPriority="high"
             decoding="async"
           />
 

@@ -43,6 +43,10 @@ export function useDraggableWindow(options: DraggableWindowOptions = {}) {
   const boundsRef = useRef<WindowBounds>(initialBounds);
   const dragStateRef = useRef({ active: false, pointerId: 0, offsetX: 0, offsetY: 0, width: 0, height: 0 });
   const resizeStateRef = useRef({ active: false, pointerId: 0, startX: 0, startY: 0, startWidth: 0, startHeight: 0 });
+  const dragPendingBoundsRef = useRef<WindowBounds>(initialBounds);
+  const resizePendingBoundsRef = useRef<WindowBounds>(initialBounds);
+  const dragFrameRef = useRef<number | undefined>(undefined);
+  const resizeFrameRef = useRef<number | undefined>(undefined);
   const hideTimerRef = useRef<number | undefined>(undefined);
   const temporaryAnimationTimerRef = useRef<number | undefined>(undefined);
   const resizeEndTimerRef = useRef<number | undefined>(undefined);
@@ -59,6 +63,78 @@ export function useDraggableWindow(options: DraggableWindowOptions = {}) {
       boundsRef.current = next;
       return next;
     });
+  }, []);
+
+  const scheduleDragBounds = useCallback((next: WindowBounds) => {
+    dragPendingBoundsRef.current = next;
+
+    if (dragFrameRef.current !== undefined) {
+      return;
+    }
+
+    dragFrameRef.current = window.requestAnimationFrame(() => {
+      dragFrameRef.current = undefined;
+      const element = windowRef.current;
+
+      if (element) {
+        element.style.left = `${dragPendingBoundsRef.current.left}px`;
+        element.style.top = `${dragPendingBoundsRef.current.top}px`;
+      }
+    });
+  }, []);
+
+  const scheduleResizeBounds = useCallback((next: WindowBounds) => {
+    resizePendingBoundsRef.current = next;
+
+    if (resizeFrameRef.current !== undefined) {
+      return;
+    }
+
+    resizeFrameRef.current = window.requestAnimationFrame(() => {
+      resizeFrameRef.current = undefined;
+      const element = windowRef.current;
+
+      if (element) {
+        element.style.width = `${resizePendingBoundsRef.current.width}px`;
+        element.style.height = `${resizePendingBoundsRef.current.height}px`;
+      }
+    });
+  }, []);
+
+  const flushDragBounds = useCallback(() => {
+    if (dragFrameRef.current !== undefined) {
+      window.cancelAnimationFrame(dragFrameRef.current);
+      dragFrameRef.current = undefined;
+    }
+
+    const next = dragPendingBoundsRef.current;
+    const element = windowRef.current;
+
+    if (element) {
+      element.style.left = `${next.left}px`;
+      element.style.top = `${next.top}px`;
+    }
+
+    boundsRef.current = next;
+    setBounds(next);
+  }, []);
+
+  const flushResizeBounds = useCallback(() => {
+    if (resizeFrameRef.current !== undefined) {
+      window.cancelAnimationFrame(resizeFrameRef.current);
+      resizeFrameRef.current = undefined;
+    }
+
+    const next = resizePendingBoundsRef.current;
+    const element = windowRef.current;
+
+    if (element) {
+      element.style.width = `${next.width}px`;
+      element.style.height = `${next.height}px`;
+    }
+
+    boundsRef.current = next;
+    setBounds(next);
   }, []);
 
   const clampBounds = useCallback((current: WindowBounds) => {
@@ -205,11 +281,13 @@ export function useDraggableWindow(options: DraggableWindowOptions = {}) {
       }
     }
 
+    flushDragBounds();
     dragStateRef.current.active = false;
     setIsDragging(false);
     window.removeEventListener("pointermove", handleDragging);
     window.removeEventListener("pointerup", stopDragging);
-  }, []);
+    window.removeEventListener("pointercancel", stopDragging);
+  }, [flushDragBounds]);
 
   const stopResizing = useCallback(() => {
     const state = resizeStateRef.current;
@@ -222,11 +300,13 @@ export function useDraggableWindow(options: DraggableWindowOptions = {}) {
       }
     }
 
+    flushResizeBounds();
     resizeStateRef.current.active = false;
     setIsResizing(false);
     window.removeEventListener("pointermove", handleManualResize);
     window.removeEventListener("pointerup", stopResizing);
-  }, []);
+    window.removeEventListener("pointercancel", stopResizing);
+  }, [flushResizeBounds]);
 
   const handleDragging = useCallback((event: PointerEvent) => {
     const state = dragStateRef.current;
@@ -235,7 +315,8 @@ export function useDraggableWindow(options: DraggableWindowOptions = {}) {
       return;
     }
 
-    updateBounds((current) => ({
+    const current = dragPendingBoundsRef.current;
+    scheduleDragBounds({
       ...current,
       left: clamp(
         event.clientX - state.offsetX,
@@ -247,8 +328,8 @@ export function useDraggableWindow(options: DraggableWindowOptions = {}) {
         minTop,
         window.innerHeight - Math.min(state.height, window.innerHeight) - viewportPadding
       )
-    }));
-  }, [minTop, updateBounds, viewportPadding]);
+    });
+  }, [minTop, scheduleDragBounds, viewportPadding]);
 
   const handleManualResize = useCallback((event: PointerEvent) => {
     const state = resizeStateRef.current;
@@ -257,20 +338,19 @@ export function useDraggableWindow(options: DraggableWindowOptions = {}) {
       return;
     }
 
-    updateBounds((current) => {
-      const maxWidth = Math.max(minWidth, window.innerWidth - current.left - viewportPadding);
-      const maxHeight = Math.max(minHeight, window.innerHeight - current.top - viewportPadding);
+    const current = resizePendingBoundsRef.current;
+    const maxWidth = Math.max(minWidth, window.innerWidth - current.left - viewportPadding);
+    const maxHeight = Math.max(minHeight, window.innerHeight - current.top - viewportPadding);
 
-      return {
-        ...current,
-        width: clamp(state.startWidth + event.clientX - state.startX, minWidth, maxWidth),
-        height: clamp(state.startHeight + event.clientY - state.startY, minHeight, maxHeight)
-      };
+    scheduleResizeBounds({
+      ...current,
+      width: clamp(state.startWidth + event.clientX - state.startX, minWidth, maxWidth),
+      height: clamp(state.startHeight + event.clientY - state.startY, minHeight, maxHeight)
     });
-  }, [updateBounds, viewportPadding]);
+  }, [scheduleResizeBounds, viewportPadding]);
 
   const startDragging = useCallback((event: ReactPointerEvent<HTMLElement>) => {
-    if (isMaximized || event.button !== 0) {
+    if (isMaximized || event.button !== 0 || window.innerWidth <= 1100) {
       return;
     }
 
@@ -282,6 +362,13 @@ export function useDraggableWindow(options: DraggableWindowOptions = {}) {
     }
 
     event.preventDefault();
+    dragPendingBoundsRef.current = {
+      ...boundsRef.current,
+      top: rect.top,
+      left: rect.left,
+      width: rect.width,
+      height: rect.height
+    };
     dragStateRef.current = {
       active: true,
       pointerId: event.pointerId,
@@ -294,15 +381,17 @@ export function useDraggableWindow(options: DraggableWindowOptions = {}) {
     windowRef.current?.setPointerCapture(event.pointerId);
     window.addEventListener("pointermove", handleDragging);
     window.addEventListener("pointerup", stopDragging);
+    window.addEventListener("pointercancel", stopDragging);
   }, [handleDragging, isMaximized, stopDragging, syncElementSize]);
 
   const startResizing = useCallback((event: ReactPointerEvent<HTMLElement>) => {
-    if (isMaximized || event.button !== 0) {
+    if (isMaximized || event.button !== 0 || window.innerWidth <= 1100) {
       return;
     }
 
     event.preventDefault();
     clearResizeTimer();
+    resizePendingBoundsRef.current = boundsRef.current;
     resizeStateRef.current = {
       active: true,
       pointerId: event.pointerId,
@@ -315,6 +404,7 @@ export function useDraggableWindow(options: DraggableWindowOptions = {}) {
     windowRef.current?.setPointerCapture(event.pointerId);
     window.addEventListener("pointermove", handleManualResize);
     window.addEventListener("pointerup", stopResizing);
+    window.addEventListener("pointercancel", stopResizing);
   }, [clearResizeTimer, handleManualResize, isMaximized, stopResizing]);
 
   useEffect(() => {
@@ -339,8 +429,18 @@ export function useDraggableWindow(options: DraggableWindowOptions = {}) {
       clearResizeTimer();
       window.removeEventListener("pointermove", handleDragging);
       window.removeEventListener("pointerup", stopDragging);
+      window.removeEventListener("pointercancel", stopDragging);
       window.removeEventListener("pointermove", handleManualResize);
       window.removeEventListener("pointerup", stopResizing);
+      window.removeEventListener("pointercancel", stopResizing);
+
+      if (dragFrameRef.current !== undefined) {
+        window.cancelAnimationFrame(dragFrameRef.current);
+      }
+
+      if (resizeFrameRef.current !== undefined) {
+        window.cancelAnimationFrame(resizeFrameRef.current);
+      }
     };
   }, [clearHideTimer, clearResizeTimer, clearTemporaryAnimationTimer, handleDragging, handleManualResize, stopDragging, stopResizing]);
 
