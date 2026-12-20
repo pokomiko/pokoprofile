@@ -1,158 +1,118 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { BootScreen } from "@/components/BootScreen";
 import { GalleryApp } from "@/components/GalleryApp";
 import { MonitorApp } from "@/components/MonitorApp";
 import { PokoTopBar } from "@/components/PokoTopBar";
 import { PortfolioTerminal } from "@/components/PortfolioTerminal";
-import type { PokoWindowHandle } from "@/components/PokoWindow";
-import type { AppId } from "@/lib/types";
-import { cx } from "@/lib/cx";
+import { compactQuery, type AppId, type AppState, type AppWindowProps, type Theme } from "@/lib/types";
+
+const defaultStack: AppId[] = ["monitor", "gallery", "terminal"];
+const initialApps: Record<AppId, AppState> = { terminal: "open", gallery: "open", monitor: "open" };
+
+function subscribeLayout(notify: () => void) {
+  const media = window.matchMedia(compactQuery);
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
 
 export function PokoDesktop() {
-  const [booting, setBooting] = useState(true);
-  const [themeMode, setThemeMode] = useState<"dark" | "light">("dark");
-  const [activeApp, setActiveApp] = useState<AppId>("monitor");
-  const [openApps, setOpenApps] = useState<Record<AppId, boolean>>({
-    terminal: true,
-    gallery: true,
-    monitor: true
-  });
-  const [zIndex, setZIndex] = useState<Record<AppId, number>>({
-    terminal: 1002,
-    gallery: 1001,
-    monitor: 1003
-  });
-  const zCounterRef = useRef(1010);
-  const terminalRef = useRef<PokoWindowHandle | null>(null);
-  const galleryRef = useRef<PokoWindowHandle | null>(null);
-  const monitorRef = useRef<PokoWindowHandle | null>(null);
+  const [theme, setTheme] = useState<Theme>("light");
+  const [apps, setApps] = useState(initialApps);
+  const [stack, setStack] = useState(defaultStack);
+  const [layoutVersion, setLayoutVersion] = useState(0);
+  const [showDesktop, setShowDesktop] = useState(false);
+  const compact = useSyncExternalStore(subscribeLayout, () => window.matchMedia(compactQuery).matches, () => false);
+  const active = showDesktop ? undefined : stack.findLast((id) => apps[id] === "open");
 
-  const focusApp = useCallback((app: AppId, force = false) => {
-    setActiveApp((current) => {
-      if (!force && current === app) {
-        return current;
-      }
-
-      zCounterRef.current += 1;
-      setZIndex((values) => ({ ...values, [app]: zCounterRef.current }));
-      return app;
-    });
-  }, []);
-
-  const setAppOpen = useCallback((app: AppId, value: boolean) => {
-    setOpenApps((apps) => {
-      if (apps[app] === value) {
-        return apps;
-      }
-
-      return { ...apps, [app]: value };
-    });
+  const focusApp = useCallback((app: AppId) => {
+    setStack((current) => current.at(-1) === app ? current : [...current.filter((id) => id !== app), app]);
   }, []);
 
   const launchApp = useCallback((app: AppId) => {
-    setAppOpen(app, true);
-    focusApp(app, true);
-    window.requestAnimationFrame(() => {
-      const refs: Record<AppId, React.RefObject<PokoWindowHandle | null>> = {
-        terminal: terminalRef,
-        gallery: galleryRef,
-        monitor: monitorRef
-      };
+    setShowDesktop(false);
+    setApps((current) => current[app] === "open" ? current : { ...current, [app]: "open" });
+    focusApp(app);
+  }, [focusApp]);
 
-      refs[app].current?.restore();
-    });
-  }, [focusApp, setAppOpen]);
-
-  function applyTheme(mode: "dark" | "light") {
-    setThemeMode(mode);
-    document.documentElement.dataset.theme = mode;
-  }
-
-  function toggleTheme() {
-    applyTheme(themeMode === "dark" ? "light" : "dark");
+  function arrangeWindows() {
+    setShowDesktop(false);
+    setApps(initialApps);
+    setStack(defaultStack);
+    setLayoutVersion((current) => current + 1);
   }
 
   useEffect(() => {
-    applyTheme(themeMode);
+    try {
+      if (localStorage.getItem("poko-theme") === "dark") setTheme("dark");
+    } catch { /* Storage may be disabled. */ }
 
-    function handleThemeEvent(event: Event) {
-      const detail = (event as CustomEvent<{ mode?: "dark" | "light" }>).detail;
-
-      if (detail?.mode) {
-        applyTheme(detail.mode);
-      }
+    function handleTheme(event: Event) {
+      const mode = (event as CustomEvent<{ mode: Theme }>).detail?.mode;
+      if (mode === "light" || mode === "dark") changeTheme(mode);
     }
 
-    window.addEventListener("poko:set-theme", handleThemeEvent);
-
-    if (window.matchMedia("(max-width: 760px)").matches) {
-      setOpenApps((values) => ({ ...values, gallery: false, monitor: true }));
-      focusApp("monitor", true);
-    }
-
-    const bootTimer = window.setTimeout(() => setBooting(false), 2350);
-
-    return () => {
-      window.removeEventListener("poko:set-theme", handleThemeEvent);
-      window.clearTimeout(bootTimer);
-    };
-  // Intentionally run once after hydration for OS boot/setup.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    window.addEventListener("poko:set-theme", handleTheme);
+    return () => window.removeEventListener("poko:set-theme", handleTheme);
   }, []);
 
+  function changeTheme(mode: Theme) {
+    setTheme(mode);
+    try {
+      localStorage.setItem("poko-theme", mode);
+    } catch { /* The current session can still change theme. */ }
+  }
+
+  function displayState(id: AppId) {
+    return (showDesktop || (compact && active !== id)) && apps[id] === "open" ? "minimized" : apps[id];
+  }
+
+  const session = {
+    terminal: displayState("terminal"),
+    gallery: displayState("gallery"),
+    monitor: displayState("monitor")
+  };
+
+  function windowProps(id: AppId): AppWindowProps {
+    return {
+      state: session[id],
+      zIndex: 10 + stack.indexOf(id),
+      active: active === id,
+      layoutVersion,
+      onFocus: () => focusApp(id),
+      onHide: (state) => setApps((current) => ({ ...current, [id]: state }))
+    };
+  }
+
   return (
-    <main
-      className={cx(
-        "poko-os relative min-h-screen overflow-hidden bg-[url('/images/bg.webp')] bg-cover bg-center bg-fixed font-mono",
-        themeMode === "dark" ? "theme-dark" : "theme-light"
-      )}
-    >
-      <PokoTopBar
-        activeApp={activeApp}
-        openApps={openApps}
-        themeMode={themeMode}
-        onLaunch={launchApp}
-        onToggleTheme={toggleTheme}
-      />
-
+    <main className="poko-os" data-theme={theme}>
       <img
-        className="desktop-logo absolute bottom-8 right-8 z-[20] h-auto w-[18vw] min-w-[120px] max-w-[360px]"
-        src="/images/poko-logo.webp"
-        alt="Poko logo"
+        className="wallpaper"
+        src="/images/vrchat/vrchat-24.webp"
+        alt=""
+        fetchPriority="high"
+        draggable={false}
       />
-
+      <img className="desktop-logo" src="/images/poko-mark.webp" alt="Poko" draggable={false} />
+      <PokoTopBar
+        activeApp={active}
+        apps={apps}
+        theme={theme}
+        showDesktop={showDesktop}
+        onLaunch={launchApp}
+        onArrange={arrangeWindows}
+        onToggleDesktop={() => setShowDesktop(!showDesktop)}
+        onToggleTheme={() => changeTheme(theme === "dark" ? "light" : "dark")}
+      />
       <PortfolioTerminal
-        ref={terminalRef}
-        open={openApps.terminal}
-        onOpenChange={(value) => setAppOpen("terminal", value)}
-        active={activeApp === "terminal"}
-        zIndex={zIndex.terminal}
-        onFocus={() => focusApp("terminal")}
+        {...windowProps("terminal")}
+        onLaunch={launchApp}
+        apps={session}
       />
-
-      <GalleryApp
-        ref={galleryRef}
-        open={openApps.gallery}
-        onOpenChange={(value) => setAppOpen("gallery", value)}
-        active={activeApp === "gallery"}
-        zIndex={zIndex.gallery}
-        onFocus={() => focusApp("gallery")}
-      />
-
-      <MonitorApp
-        ref={monitorRef}
-        open={openApps.monitor}
-        onOpenChange={(value) => setAppOpen("monitor", value)}
-        active={activeApp === "monitor"}
-        zIndex={zIndex.monitor}
-        onFocus={() => focusApp("monitor")}
-      />
-
-      <div className={cx("boot-transition", booting ? "boot-visible" : "boot-hidden")}>
-        {booting ? <BootScreen /> : null}
-      </div>
+      <GalleryApp {...windowProps("gallery")} />
+      <MonitorApp {...windowProps("monitor")} apps={session} onLaunch={launchApp} />
+      <BootScreen />
     </main>
   );
 }

@@ -1,37 +1,54 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { processes, type AppId, type AppState } from "@/lib/types";
 
 export type TerminalTone = "accent" | "muted" | "success" | "warning" | "error";
 
 export type TerminalLine =
-  | { kind: "command"; command: string }
+  | { kind: "command"; command: string; prompt?: string }
+  | { kind: "fetch" }
   | { kind: "text"; text: string; tone?: TerminalTone }
   | { kind: "group"; lines: string[]; tone?: TerminalTone }
   | { kind: "link"; label: string; href: string; text: string }
   | { kind: "empty" };
 
+type TerminalOptions = {
+  onLaunch: (app: AppId) => void;
+  apps: Record<AppId, AppState>;
+};
+
+type Theme = (typeof themes)[number];
 type CommandContext = {
   args: string[];
-  raw: string;
-  command: string;
+  cwd: string;
+  previousDir?: string;
+  changeDirectory: (path: string) => void;
+  activeTheme: Theme;
+  setActiveTheme: (theme: Theme) => void;
+  apps: Record<AppId, AppState>;
+  history: string[];
 };
+
+type CommandResult = TerminalLine[] | { launch: AppId } | "clear";
 
 type CommandDefinition = {
   description: string;
   aliases?: string[];
   usage?: string;
   detail?: string;
-  run: (context: CommandContext) => TerminalLine[] | void;
+  run: (context: CommandContext) => CommandResult;
 };
 
-const prompt = "poko@poko-os:~$";
+const home = "/home/poko/portfolio";
 const themes = ["aqua", "violet", "mono", "light", "dark"] as const;
+const appIds = processes.map(({ id }) => id);
 const portfolioLinks = {
   facebook: "https://www.facebook.com/pokomiko",
   x: "https://x.com/Poko_miko",
   vrchat: "https://vrchat.com/home/user/usr_21c3ad19-5da2-4f9b-b373-0d0d8af38c7a"
 };
+const openTargets = [...appIds, ...Object.keys(portfolioLinks)];
 
 function text(textValue: string, tone?: TerminalTone): TerminalLine {
   return { kind: "text", text: textValue, tone };
@@ -43,6 +60,102 @@ function group(lines: string[], tone?: TerminalTone): TerminalLine {
 
 function empty(): TerminalLine {
   return { kind: "empty" };
+}
+
+function socialLink(name: keyof typeof portfolioLinks, label: string): TerminalLine {
+  return { kind: "link", label, href: portfolioLinks[name], text: `open ${name}` };
+}
+
+const skills = {
+  Core: "Linux, shell scripting, networking basics, Windows operations",
+  "DevOps focus": "Docker, CI/CD, Git workflows, infrastructure-as-code",
+  Observability: "CPU/RAM monitoring, uptime checks, log-first debugging",
+  "Frontend support": "Next.js, React, Tailwind, static deployment, asset optimization"
+};
+const socials = {
+  "facebook.url": [socialLink("facebook", "Facebook")],
+  "x.url": [socialLink("x", "X")],
+  "vrchat.url": [socialLink("vrchat", "VRChat")]
+};
+
+// Files contain display lines; directories contain only other virtual entries.
+type Directory = { [name: string]: Directory | TerminalLine[] };
+const portfolio = {
+  "about.txt": [
+    text("poko", "accent"),
+    group([
+      "System Engineer portfolio owner.",
+      "Focus: Linux operations, DevOps fundamentals, monitoring, automation, and reliable web systems.",
+      "Current lane: sharpening CI/CD, containers, infrastructure-as-code, and observability."
+    ])
+  ],
+  "devops.yml": [group([
+    "containers: [Docker, Compose]",
+    "delivery: [Git, CI/CD]",
+    "infrastructure: infrastructure-as-code",
+    "observability: [metrics, logs, alerts]"
+  ])],
+  "skills.json": [group(JSON.stringify(skills, null, 2).split("\n"))],
+  "vrchat.url": socials["vrchat.url"],
+  projects: {
+    "README.md": [group([
+      "[live] Poko Website        OS-style Next.js profile shell",
+      "[live] Client Monitor      browser-side CPU/RAM dashboard",
+      "[live] VRChat Gallery      optimized WebP media library",
+      "[focus] DevOps Lab         CI/CD, containers, observability practice"
+    ])],
+    "poko-os.txt": [text("PokoOS: a Next.js desktop with a portfolio shell, gallery and client monitor.")]
+  },
+  gallery: {
+    "README.md": [group([
+      "VRChat gallery: optimized WebP captures with separate thumbnails.",
+      "Launch: open gallery"
+    ])]
+  },
+  monitoring: {
+    "README.md": [group([
+      "CPU: main-thread time in long tasks, or event-loop delay estimate",
+      "RAM: JS heap when available",
+      "Launch: top"
+    ])]
+  },
+  socials
+} satisfies Directory;
+const root: Directory = { home: { poko: { portfolio } } };
+
+function resolvePath(cwd: string, input: string) {
+  const path = input === "~" || input.startsWith("~/") ? home + input.slice(1) : input;
+  const absolute = path.startsWith("/") ? path : `${cwd}/${path}`;
+  const parts: string[] = [];
+  const parents: Directory[] = [];
+  let entry: Directory | TerminalLine[] = root;
+
+  for (const part of absolute.split("/")) {
+    if (Array.isArray(entry)) {
+      return { error: "Not a directory" } as const;
+    }
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      parts.pop();
+      entry = parents.pop() ?? root;
+      continue;
+    }
+    if (!Object.hasOwn(entry, part)) {
+      return { error: "No such file or directory" } as const;
+    }
+    parents.push(entry);
+    parts.push(part);
+    entry = entry[part];
+  }
+
+  return { path: `/${parts.join("/")}`, entry };
+}
+
+function listEntries(directory: Directory, onlyDirectories = false) {
+  return Object.entries(directory).flatMap(([name, entry]) => {
+    if (!Array.isArray(entry)) return [`${name}/`];
+    return onlyDirectories ? [] : [name];
+  });
 }
 
 function normalizeCommand(value: string) {
@@ -71,22 +184,7 @@ function distance(a: string, b: string) {
   return matrix[b.length][a.length];
 }
 
-export function useTerminal() {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const contentRef = useRef<HTMLDivElement | null>(null);
-  const [cmdInput, setCmdInput] = useState("");
-  const [activeTheme, setActiveTheme] = useState<(typeof themes)[number]>("aqua");
-  const [terminalLines, setTerminalLines] = useState<TerminalLine[]>([
-    text("PokoOS terminal attached to /dev/portfolio", "success"),
-    text("Linux-style command surface ready. Type \"help\" to begin.", "accent")
-  ]);
-  const [logLines, setLogLines] = useState<string[]>([
-    "[sys] session attached",
-    "[net] static portfolio mode"
-  ]);
-  const [history, setHistory] = useState<string[]>([]);
-  const [historyCursor, setHistoryCursor] = useState(0);
-
+function createCommands() {
   const commands: Record<string, CommandDefinition> = {
     help: {
       aliases: ["?", "commands"],
@@ -106,16 +204,16 @@ export function useTerminal() {
           const command = commands[target];
           return [
             text(`${target} - ${command.description}`, "accent"),
-            text(command.usage ? `usage: ${command.usage}` : "usage: command", "muted"),
+            text(`usage: ${command.usage ?? target}`, "muted"),
             text(command.detail ?? command.description)
           ];
         }
 
         return [
-          text("PokoOS shell 3.0.0 - System Engineer portfolio", "accent"),
+          text("PokoOS shell · System Engineer portfolio", "accent"),
           group(commandNames.map((name) => `${name.padEnd(11)} ${commands[name].description}`)),
           empty(),
-          text("Try: neofetch, devops, infra, monitor, projects, theme light", "muted")
+          text("Try: ls, cd projects, cat README.md, gallery, top, theme light", "muted")
         ];
       }
     },
@@ -124,8 +222,7 @@ export function useTerminal() {
       description: "Clear the terminal screen",
       detail: "Clear visible output while keeping the session alive.",
       run() {
-        setTerminalLines([text("Terminal cleared. Type \"help\" when ready.", "muted")]);
-        log("[cmd] clear");
+        return "clear";
       }
     },
     whoami: {
@@ -134,14 +231,7 @@ export function useTerminal() {
       usage: "whoami",
       detail: "Print the profile owner and a short personal intro.",
       run() {
-        return [
-          text("poko", "accent"),
-          group([
-            "System Engineer portfolio owner.",
-            "Focus: Linux operations, DevOps fundamentals, monitoring, automation, and reliable web systems.",
-            "Current lane: sharpening CI/CD, containers, infrastructure-as-code, and observability."
-          ])
-        ];
+        return portfolio["about.txt"];
       }
     },
     profile: {
@@ -159,60 +249,72 @@ export function useTerminal() {
     },
     pwd: {
       description: "Print current directory",
-      run() {
-        return [text("/home/poko/portfolio")];
+      run({ cwd }) {
+        return [text(cwd)];
+      }
+    },
+    cd: {
+      description: "Change directory",
+      usage: "cd [directory|-]",
+      detail: "Use ~ for home, .. for the parent directory or - for the previous directory.",
+      run({ args, cwd, previousDir, changeDirectory }) {
+        if (args.length > 1) return [text("cd: too many arguments", "warning")];
+
+        const path = args[0] === "-" ? previousDir : args[0] ?? "~";
+        if (!path) return [text("cd: OLDPWD not set", "warning")];
+
+        const result = resolvePath(cwd, path);
+        if (result.error || Array.isArray(result.entry)) {
+          return [text(`cd: ${path}: ${result.error ?? "Not a directory"}`, "warning")];
+        }
+
+        changeDirectory(result.path);
+        return args[0] === "-" ? [text(result.path)] : [];
       }
     },
     ls: {
       aliases: ["dir"],
       description: "List portfolio files",
-      run() {
-        return [group(["about.txt", "devops.yml", "skills.json", "projects/", "gallery/", "monitoring/", "socials/"])];
+      usage: "ls [path ...]",
+      run({ args, cwd }) {
+        const paths = args.length ? args : ["."];
+        return paths.flatMap((path) => {
+          const result = resolvePath(cwd, path);
+          if (result.error) return [text(`ls: ${path}: ${result.error}`, "warning")];
+          if (Array.isArray(result.entry)) return [text(path)];
+
+          const entries = group(listEntries(result.entry));
+          return paths.length > 1 ? [text(`${path}:`, "accent"), entries] : [entries];
+        });
       }
     },
     cat: {
       description: "Read a portfolio file",
-      usage: "cat <file>",
-      run({ args }) {
-        const file = args.join(" ");
+      usage: "cat <file> ...",
+      run({ args, cwd }) {
+        if (!args.length) return [text("usage: cat <file> ...", "warning")];
 
-        if (file === "about.txt") {
-          return commands.whoami.run({ args: [], raw: "whoami", command: "whoami" });
-        }
-
-        if (file === "skills.json" || file === "devops.yml") {
-          return commands.skills.run({ args: [], raw: "skills", command: "skills" });
-        }
-
-        if (file === "vrchat.url") {
-          return commands.vrchat.run({ args: [], raw: "vrchat", command: "vrchat" });
-        }
-
-        return [text(`cat: ${file || "<file>"}: No such portfolio file`, "warning")];
+        return args.flatMap((path) => {
+          const result = resolvePath(cwd, path);
+          if (result.error || !Array.isArray(result.entry)) {
+            return [text(`cat: ${path}: ${result.error ?? "Is a directory"}`, "warning")];
+          }
+          return result.entry;
+        });
       }
     },
     skills: {
       aliases: ["stack", "tools"],
       description: "Show tools and strengths",
       run() {
-        return [group([
-          "Core: Linux, shell scripting, networking basics, Windows operations",
-          "DevOps focus: Docker, CI/CD, Git workflows, infrastructure-as-code",
-          "Observability: CPU/RAM monitoring, uptime checks, log-first debugging",
-          "Frontend support: Next.js, React, Tailwind, static deployment, asset optimization"
-        ])];
+        return [group(Object.entries(skills).map(([key, value]) => `${key}: ${value}`))];
       }
     },
     projects: {
       aliases: ["work", "portfolio"],
       description: "List featured projects",
       run() {
-        return [group([
-          "[live] Poko Website        OS-style Next.js profile shell",
-          "[live] Client Monitor      browser-side CPU/RAM dashboard",
-          "[live] VRChat Gallery      optimized WebP media library",
-          "[focus] DevOps Lab         CI/CD, containers, observability practice"
-        ])];
+        return portfolio.projects["README.md"];
       }
     },
     experience: {
@@ -230,27 +332,23 @@ export function useTerminal() {
       aliases: ["links", "contact"],
       description: "Show social links",
       run() {
-        return [
-          text("Known links:", "accent"),
-          { kind: "link", label: "Facebook", href: portfolioLinks.facebook, text: "open facebook" },
-          { kind: "link", label: "X", href: portfolioLinks.x, text: "open x" },
-          { kind: "link", label: "VRChat", href: portfolioLinks.vrchat, text: "open vrchat" }
-        ];
+        return [text("Known links:", "accent"), ...Object.values(socials).flat()];
       }
     },
     open: {
       aliases: ["go"],
-      description: "Open a known social link",
-      usage: "open <facebook|x|vrchat>",
+      description: "Open a PokoOS app or social link",
+      usage: `open <${openTargets.join("|")}>`,
       run({ args }) {
-        const target = args[0]?.toLowerCase() as keyof typeof portfolioLinks | undefined;
+        const target = args[0]?.toLowerCase();
+        const app = appIds.find((id) => id === target);
+        if (app) return { launch: app };
 
-        if (!target || !portfolioLinks[target]) {
-          return [text("open: choose facebook, x, or vrchat", "warning")];
+        if (!target || !Object.hasOwn(portfolioLinks, target)) {
+          return [text(`open: choose ${openTargets.join(", ")}`, "warning")];
         }
 
-        window.open(portfolioLinks[target], "_blank", "noopener,noreferrer");
-        log(`[nav] opened ${target}`);
+        window.open(portfolioLinks[target as keyof typeof portfolioLinks], "_blank", "noopener,noreferrer");
         return [text(`Opening ${target} in a new tab...`, "success")];
       }
     },
@@ -267,21 +365,17 @@ export function useTerminal() {
     },
     gallery: {
       aliases: ["photos", "slideshow"],
-      description: "Describe the site gallery",
+      description: "Open the VRChat gallery",
       run() {
-        return [group([
-          "gallery/ contains optimized VRChat WebP captures.",
-          "Open the Gallery app from the top dock for full window controls.",
-          "Thumbnails are separated from full images for faster loading."
-        ])];
+        return { launch: "gallery" };
       }
     },
     theme: {
       aliases: ["themes", "colors"],
       description: "Switch terminal or OS theme",
       usage: "theme [aqua|violet|mono|light|dark]",
-      run({ args }) {
-        const theme = args[0] as (typeof themes)[number] | undefined;
+      run({ args, activeTheme, setActiveTheme }) {
+        const theme = args[0] as Theme | undefined;
 
         if (!theme) {
           return [text(`Active terminal theme: ${activeTheme}. Available: ${themes.join(", ")}`, "accent")];
@@ -293,12 +387,10 @@ export function useTerminal() {
 
         if (theme === "light" || theme === "dark") {
           window.dispatchEvent(new CustomEvent("poko:set-theme", { detail: { mode: theme } }));
-          log(`[ui] os theme ${theme}`);
           return [text(`PokoOS switched to ${theme} mode.`, "success")];
         }
 
         setActiveTheme(theme);
-        log(`[ui] terminal accent ${theme}`);
         return [text(`Terminal accent switched to ${theme}.`, "success")];
       }
     },
@@ -317,14 +409,7 @@ export function useTerminal() {
       aliases: ["fetch"],
       description: "Show PokoOS system card",
       run() {
-        return [group([
-          "        ____        PokoOS",
-          "   ___ / __ \\___    host: portfolio.local",
-          "  / _ \\ /_/ / _ \\   role: System Engineer",
-          " / .__/\\____/\\___/  focus: DevOps + Observability",
-          "/_/                 shell: poko-terminal",
-          "                    desktop: liquid glass windows"
-        ], "accent")];
+        return [{ kind: "fetch" }];
       }
     },
     devops: {
@@ -354,21 +439,15 @@ export function useTerminal() {
     },
     monitor: {
       aliases: ["top", "htop"],
-      description: "Open monitoring hint",
+      description: "Open the system monitor (top)",
       run() {
-        return [
-          text("Open the Monitor app from the top dock for live client-side CPU/RAM estimates.", "accent"),
-          group([
-            "CPU source: event-loop delay estimate + browser hardware hints",
-            "RAM source: JS heap when available, otherwise API unavailable"
-          ], "muted")
-        ];
+        return { launch: "monitor" };
       }
     },
     uname: {
       description: "Print kernel-style name",
       run() {
-        return [text("PokoOS portfolio-kernel 3.0.0 x86_64 web-client")];
+        return [text("PokoOS portfolio-kernel web-client")];
       }
     },
     uptime: {
@@ -379,13 +458,11 @@ export function useTerminal() {
     },
     ps: {
       description: "List running PokoOS apps",
-      run() {
+      run({ apps }) {
         return [group([
-          "PID   APP          STATE",
-          "101   terminal     interactive",
-          "202   gallery      windowed",
-          "303   monitor      sampling",
-          "404   topbar       resident"
+          "PID   APP              STATE",
+          ...processes.filter(({ id }) => apps[id] !== "closed")
+            .map(({ id, pid, name }) => `${pid}   ${name.padEnd(16)} ${apps[id]}`)
         ])];
       }
     },
@@ -395,15 +472,14 @@ export function useTerminal() {
       run() {
         return [text(new Intl.DateTimeFormat("en-GB", {
           dateStyle: "full",
-          timeStyle: "medium",
-          timeZone: "Asia/Bangkok"
+          timeStyle: "medium"
         }).format(new Date()))];
       }
     },
     history: {
       aliases: ["hist"],
       description: "Show command history",
-      run() {
+      run({ history }) {
         if (history.length === 0) {
           return [text("No commands in history yet.", "muted")];
         }
@@ -448,99 +524,138 @@ export function useTerminal() {
   };
 
   const commandNames = Object.keys(commands).sort();
-  const aliasMap = Object.entries(commands).reduce<Record<string, string>>((acc, [name, definition]) => {
-    acc[name] = name;
-    definition.aliases?.forEach((alias) => {
-      acc[alias] = name;
-    });
-    return acc;
-  }, {});
-  const allCommandTokens = Object.keys(aliasMap).sort();
-
-  function log(message: string) {
-    const stamp = new Intl.DateTimeFormat("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit"
-    }).format(new Date());
-
-    setLogLines((current) => [...current.slice(-8), `[${stamp}] ${message}`]);
+  const aliases = new Map<string, string>();
+  for (const name of commandNames) {
+    aliases.set(name, name);
+    commands[name].aliases?.forEach((alias) => aliases.set(alias, name));
   }
 
   function resolveCommand(value: string) {
-    return aliasMap[value.toLowerCase()];
+    return aliases.get(value.toLowerCase());
   }
 
-  function suggestCommand(value: string) {
-    const [suggestion] = allCommandTokens
-      .map((name) => ({ name, score: distance(value, name) }))
-      .filter((item) => item.score <= 3)
-      .sort((a, b) => a.score - b.score);
+  return { commands, resolveCommand, allCommandTokens: [...aliases.keys()].sort() };
+}
 
-    return suggestion?.name;
+const { commands, resolveCommand, allCommandTokens } = createCommands();
+
+function unknownCommand(token: string): TerminalLine[] {
+  const output = [text(`poko-shell: ${token}: command not found`, "error")];
+  const value = token.toLowerCase();
+  const [suggestion] = allCommandTokens
+    .filter((name) => Math.abs(name.length - value.length) <= 3)
+    .map((name) => ({ name, score: distance(value, name) }))
+    .filter((item) => item.score <= 3)
+    .sort((a, b) => a.score - b.score);
+
+  if (suggestion) {
+    output.push(text(`Did you mean "${suggestion.name}"?`, "warning"));
   }
+  return output;
+}
 
-  function focusCommandInput() {
-    inputRef.current?.focus();
+function completions(words: string[], word: string, cwd: string) {
+  const command = resolveCommand(words[0] ?? "");
+  if (!words.length || command === "help" || command === "info") {
+    return allCommandTokens.filter((name) => name.startsWith(word.toLowerCase()));
   }
-
-  function scrollToBottom() {
-    if (!contentRef.current) {
-      return;
-    }
-
-    contentRef.current.scrollTop = contentRef.current.scrollHeight;
+  if (command === "open" || command === "theme") {
+    const choices = command === "open" ? openTargets : themes;
+    return choices.filter((name) => name.startsWith(word.toLowerCase()));
   }
+  if (command !== "cd" && command !== "cat" && command !== "ls") return [];
+  if (word === "~" || word === "." || word === "..") return [`${word}/`];
 
-  function runCommand() {
-    const raw = normalizeCommand(cmdInput);
+  const prefix = word.slice(0, word.lastIndexOf("/") + 1);
+  const result = resolvePath(cwd, prefix || ".");
+  if (result.error || Array.isArray(result.entry)) return [];
+  return listEntries(result.entry, command === "cd")
+    .map((name) => prefix + name)
+    .filter((name) => name.startsWith(word));
+}
 
-    if (!raw) {
-      return;
-    }
+export function useTerminal({ onLaunch, apps }: TerminalOptions) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const history = useRef<string[]>([]);
+  const historyCursor = useRef(0);
+  const draft = useRef("");
+  const [cmdInput, setCmdInput] = useState("");
+  const [activeTheme, setActiveTheme] = useState<Theme>("aqua");
+  const [cwd, setCwd] = useState(home);
+  const previousDir = useRef<string | undefined>(undefined);
+  const [terminalLines, setTerminalLines] = useState<TerminalLine[]>([
+    { kind: "command", command: "neofetch" },
+    { kind: "fetch" }
+  ]);
+  const path = cwd === home || cwd.startsWith(home + "/") ? "~" + cwd.slice(home.length) : cwd;
+  const prompt = `poko@poko-os:${path}$`;
 
-    setHistory((current) => {
-      const next = [...current, raw];
-      setHistoryCursor(next.length);
-      return next;
-    });
+  const focusCommandInput = useCallback(() => {
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
 
-    const [token, ...args] = raw.split(" ");
-    const commandName = resolveCommand(token);
+  const scrollToBottom = useCallback(() => {
+    const content = contentRef.current;
+    if (content) content.scrollTop = content.scrollHeight;
+  }, []);
 
-    if (!commandName) {
-      const suggestion = suggestCommand(token);
-      const output: TerminalLine[] = [text(`poko-shell: ${token}: command not found`, "error")];
+  useEffect(scrollToBottom, [scrollToBottom, terminalLines]);
 
-      if (suggestion) {
-        output.push(text(`Did you mean "${suggestion}"?`, "warning"));
-      }
-
-      setTerminalLines((current) => [...current, { kind: "command", command: raw }, ...output]);
-      log(`[err] ${token} not found`);
-    } else {
-      const output = commands[commandName].run({ args, raw, command: commandName });
-
-      if (commandName !== "clear") {
-        setTerminalLines((current) => [...current, { kind: "command", command: raw }, ...(output ?? [])]);
-      }
-    }
-
+  function resetInput() {
+    historyCursor.current = history.current.length;
+    draft.current = "";
     setCmdInput("");
-    window.requestAnimationFrame(() => {
-      focusCommandInput();
-      scrollToBottom();
-    });
+  }
+
+  function runCommand(raw = cmdInput) {
+    const command = normalizeCommand(raw);
+    if (!command) {
+      resetInput();
+      return;
+    }
+
+    const [token, ...args] = command.split(" ");
+    const name = resolveCommand(token);
+    const result = name ? commands[name].run({
+      args,
+      cwd,
+      previousDir: previousDir.current,
+      changeDirectory(path) {
+        previousDir.current = cwd;
+        setCwd(path);
+      },
+      activeTheme,
+      setActiveTheme,
+      apps,
+      history: history.current
+    }) : unknownCommand(token);
+
+    history.current.push(command);
+    resetInput();
+    if (result === "clear") {
+      setTerminalLines([]);
+    } else {
+      const output = Array.isArray(result) ? result : [];
+      setTerminalLines((current) => [...current, { kind: "command", command, prompt }, ...output]);
+      if (!Array.isArray(result)) {
+        inputRef.current?.blur();
+        onLaunch(result.launch);
+        return;
+      }
+    }
+    focusCommandInput();
   }
 
   function moveHistory(direction: -1 | 1) {
-    if (history.length === 0) {
-      return;
-    }
+    const entries = history.current;
+    const cursor = historyCursor.current;
+    const next = Math.min(Math.max(cursor + direction, 0), entries.length);
+    if (next === cursor) return;
 
-    const nextCursor = Math.min(Math.max(historyCursor + direction, 0), history.length);
-    setHistoryCursor(nextCursor);
-    setCmdInput(history[nextCursor] ?? "");
+    if (cursor === entries.length) draft.current = cmdInput;
+    historyCursor.current = next;
+    setCmdInput(entries[next] ?? draft.current);
     window.requestAnimationFrame(() => {
       const input = inputRef.current;
       input?.setSelectionRange(input.value.length, input.value.length);
@@ -548,33 +663,41 @@ export function useTerminal() {
   }
 
   function autocomplete() {
-    const [token, ...rest] = cmdInput.split(" ");
-
-    if (rest.length > 0) {
-      return;
-    }
-
-    const matches = allCommandTokens.filter((name) => name.startsWith(token.toLowerCase()));
+    const end = inputRef.current?.selectionStart ?? cmdInput.length;
+    const before = cmdInput.slice(0, end);
+    const words = before.trimStart().split(/\s+/);
+    const word = words.pop() ?? "";
+    const matches = completions(words, word, cwd);
 
     if (matches.length === 1) {
-      setCmdInput(matches[0]);
-      return;
-    }
-
-    if (matches.length > 1) {
+      const completed = before.slice(0, end - word.length) + matches[0];
+      setCmdInput(completed + cmdInput.slice(end));
+      if (end < cmdInput.length) {
+        window.requestAnimationFrame(() => {
+          inputRef.current?.setSelectionRange(completed.length, completed.length);
+        });
+      }
+    } else if (matches.length > 1) {
       setTerminalLines((current) => [...current, text(matches.join("  "), "muted")]);
-      window.requestAnimationFrame(scrollToBottom);
     }
   }
 
   function handleKeydown(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "ArrowUp") {
+    if (event.ctrlKey && event.key.toLowerCase() === "l") {
+      event.preventDefault();
+      setTerminalLines([]);
+    } else if (event.ctrlKey && event.key.toLowerCase() === "c" && !window.getSelection()?.toString()
+      && event.currentTarget.selectionStart === event.currentTarget.selectionEnd) {
+      event.preventDefault();
+      setTerminalLines((current) => [...current, { kind: "command", command: `${cmdInput}^C`, prompt }]);
+      resetInput();
+    } else if (event.key === "ArrowUp") {
       event.preventDefault();
       moveHistory(-1);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
       moveHistory(1);
-    } else if (event.key === "Tab") {
+    } else if (event.key === "Tab" && !event.shiftKey && cmdInput.trim()) {
       event.preventDefault();
       autocomplete();
     }
@@ -587,9 +710,7 @@ export function useTerminal() {
     inputRef,
     contentRef,
     terminalLines,
-    logLines,
     activeTheme,
-    commandNames,
     runCommand,
     focusCommandInput,
     scrollToBottom,

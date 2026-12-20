@@ -1,201 +1,81 @@
 "use client";
 
+import { useLayoutEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { useDraggableWindow, type WindowBounds } from "@/hooks/useDraggableWindow";
+import { Maximize2, Minus, Minimize2, X } from "lucide-react";
+import { useDraggableWindow } from "@/hooks/useDraggableWindow";
+import type { AppId, AppWindowProps } from "@/lib/types";
 import { cx } from "@/lib/cx";
 
-export type PokoWindowHandle = {
-  restore: (focus?: () => void) => void;
-};
-
-type PokoWindowProps = {
-  open: boolean;
-  onOpenChange: (value: boolean) => void;
+type PokoWindowProps = AppWindowProps & {
+  id: AppId;
   title: string;
-  subtitle?: string;
-  icon: string;
-  zIndex: number;
-  active?: boolean;
-  initialBounds?: Partial<WindowBounds>;
   actions?: ReactNode;
   children: ReactNode;
-  onFocus: () => void;
 };
 
-export const PokoWindow = forwardRef<PokoWindowHandle, PokoWindowProps>(function PokoWindow({
-  open,
-  onOpenChange,
-  title,
-  subtitle,
-  icon,
-  zIndex,
-  active = false,
-  initialBounds,
-  actions,
-  children,
-  onFocus
-}, ref) {
-  const {
-    windowRef,
-    visible,
-    setVisible,
-    isMaximized,
-    isDragging,
-    isResizing,
-    animationState,
-    style,
-    syncElementSize,
-    toggleMaximize,
-    minimize,
-    close,
-    restore,
-    startDragging,
-    startResizing
-  } = useDraggableWindow({
-    initialBounds,
-    maximizedTop: 58,
-    minTop: 72,
-    viewportPadding: 14
-  });
-  const minimizedRef = useRef(false);
-  const onOpenChangeRef = useRef(onOpenChange);
-  const [maximizePulse, setMaximizePulse] = useState(false);
-  const maximizePulseTimerRef = useRef<number | undefined>(undefined);
+export function PokoWindow({ id, state, title, actions, active, zIndex, onFocus, onHide, children }: PokoWindowProps) {
+  const visible = state === "open";
+  const [mounted, setMounted] = useState(visible);
+  const { windowRef, maximized, toggleMaximize, style, onStart, handlers } = useDraggableWindow(visible);
 
-  const restoreWindow = useCallback((focus?: () => void) => {
-    minimizedRef.current = false;
-    restore(focus);
-  }, [restore]);
-
-  useImperativeHandle(ref, () => ({
-    restore: restoreWindow
-  }), [restoreWindow]);
-
-  useEffect(() => {
-    if (open) {
-      restoreWindow();
-      return;
-    }
-
-    minimizedRef.current = false;
-    setVisible(false);
-  }, [open, restoreWindow, setVisible]);
-
-  useEffect(() => {
-    onOpenChangeRef.current = onOpenChange;
-  }, [onOpenChange]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const node = windowRef.current;
     if (visible) {
-      onOpenChangeRef.current(true);
+      setMounted(true);
       return;
     }
-
-    if (!minimizedRef.current) {
-      onOpenChangeRef.current(false);
+    if (!node || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setMounted(false);
+      return;
     }
-  }, [visible]);
-
-  useEffect(() => {
+    const transform = state === "minimized"
+      ? `translate(${100 - node.offsetLeft}px, ${30 - node.offsetTop}px) scale(.12)`
+      : "translateY(8px) scale(.97)";
+    const exit = node.animate([{ opacity: 1 }, { opacity: 0, transform }], {
+      duration: state === "minimized" ? 235 : 150,
+      easing: "cubic-bezier(.4,0,.3,1)",
+      fill: "forwards"
+    });
+    exit.onfinish = () => setMounted(false);
     return () => {
-      if (maximizePulseTimerRef.current) {
-        window.clearTimeout(maximizePulseTimerRef.current);
-      }
+      exit.onfinish = null;
+      exit.cancel();
     };
-  }, []);
+  }, [state, visible, windowRef]);
 
-  function focusWindow() {
-    syncElementSize();
-    onFocus();
-  }
+  if (!mounted && !visible) return null;
 
-  function minimizeWindow() {
-    minimizedRef.current = true;
-    minimize();
-  }
-
-  function closeWindow() {
-    minimizedRef.current = false;
-    close();
-  }
-
-  function triggerMaximizePulse() {
-    if (maximizePulseTimerRef.current) {
-      window.clearTimeout(maximizePulseTimerRef.current);
-    }
-
-    setMaximizePulse(false);
-    window.requestAnimationFrame(() => setMaximizePulse(true));
-    maximizePulseTimerRef.current = window.setTimeout(() => {
-      setMaximizePulse(false);
-      maximizePulseTimerRef.current = undefined;
-    }, 420);
-  }
-
-  function handleMaximizeRequest() {
-    triggerMaximizePulse();
-    toggleMaximize();
-  }
-
-  if (!visible) {
-    return null;
-  }
-
+  const maximizeLabel = maximized ? "Restore window" : "Maximize window";
+  const SizeIcon = maximized ? Minimize2 : Maximize2;
   return (
     <section
       ref={windowRef}
-      className={cx(
-        "poko-window absolute flex min-h-[240px] min-w-[320px] flex-col overflow-hidden rounded-[22px] border shadow-[0_20px_64px_rgba(0,0,0,0.36)]",
-        active && "active",
-        isMaximized && "maximized",
-        isDragging && "dragging",
-        isResizing && "resizing",
-        animationState === "minimizing" && "minimizing",
-        animationState === "closing" && "closing",
-        animationState === "maximizing" && "maximizing",
-        animationState === "restoring" && "restoring"
-      )}
+      aria-label={title}
+      inert={!visible}
+      className={cx("poko-window", `window-${id}`, active && "active", maximized && "maximized")}
       style={{ ...style, zIndex }}
-      onPointerDown={focusWindow}
+      onPointerDownCapture={onFocus}
+      onFocusCapture={onFocus}
+      {...handlers}
     >
       <header
-        className="window-titlebar flex h-11 touch-none cursor-move items-center justify-between gap-4 border-b px-4"
-        onPointerDown={startDragging}
-        onDoubleClick={toggleMaximize}
+        className="window-titlebar"
+        onPointerDown={(event) => onStart(event, "drag")}
+        onDoubleClick={(event) => {
+          if (!(event.target as Element).closest("button")) toggleMaximize();
+        }}
       >
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex gap-2">
-            <button className="traffic traffic-close" type="button" aria-label="Close window" title="Close" onPointerDown={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); closeWindow(); }} />
-            <button className="traffic traffic-minimize" type="button" aria-label="Minimize window" title="Minimize" onPointerDown={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); minimizeWindow(); }} />
-            <button
-              className={cx("traffic traffic-maximize", maximizePulse && "traffic-pulse")}
-              type="button"
-              aria-label="Maximize window"
-              title="Maximize"
-              onPointerDown={(event) => event.stopPropagation()}
-              onDoubleClick={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation();
-                handleMaximizeRequest();
-              }}
-            />
-          </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="app-icon">{icon}</span>
-            <div className="min-w-0">
-              <h2 className="truncate text-sm font-semibold">{title}</h2>
-              {subtitle ? <p className="truncate text-[0.68rem] text-current/55">{subtitle}</p> : null}
-            </div>
-          </div>
+        <div className="traffic-lights">
+          <button title="Close" aria-label="Close window" onClick={() => onHide("closed")}><X /></button>
+          <button title="Minimize" aria-label="Minimize window" onClick={() => onHide("minimized")}><Minus /></button>
+          <button title={maximizeLabel} aria-label={maximizeLabel} onClick={toggleMaximize}><SizeIcon /></button>
         </div>
-
-        {actions}
+        <h2>{title}</h2>
+        <div className="window-actions">{actions}</div>
       </header>
-
-      <div className="window-content min-h-0 flex-1 overflow-hidden">{children}</div>
-
-      <button className="resize-handle" type="button" aria-label="Resize window" title="Resize" onPointerDown={startResizing} />
+      <div className="window-content">{children}</div>
+      {!maximized && <div className="resize-handle" title="Resize" onPointerDown={(event) => onStart(event, "resize")} />}
     </section>
   );
-});
+}

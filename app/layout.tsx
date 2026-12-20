@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://poko.caferabbit.com";
@@ -62,15 +63,16 @@ export const metadata: Metadata = {
     }
   },
   icons: {
-    icon: "/images/poko-logo.webp",
-    shortcut: "/images/poko-logo.webp",
-    apple: "/images/poko-logo.webp"
+    icon: "/images/poko-mark.webp",
+    shortcut: "/images/poko-mark.webp",
+    apple: "/images/poko-mark.webp"
   }
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#eaf3f8" },
     { media: "(prefers-color-scheme: dark)", color: "#071019" }

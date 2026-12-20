@@ -31,7 +31,9 @@ The visual direction is calm, airy, and light-blue friendly: polished enough for
 
 ## Development
 
-This project requires Node.js 24.20.0. Use `nvm use` to select the version recorded in `.nvmrc`.
+Use Node.js 24.x. Run `nvm use` to select the version recorded in `.nvmrc`.
+
+The UI uses Lucide React icons and self-hosted JetBrains Mono for the terminal. Tailwind CSS 4 runs through its PostCSS plugin.
 
 Install dependencies and start the Next.js development server:
 

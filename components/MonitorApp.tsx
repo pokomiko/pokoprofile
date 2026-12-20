@@ -1,82 +1,89 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useRef } from "react";
-import { PokoWindow, type PokoWindowHandle } from "@/components/PokoWindow";
+import { useState } from "react";
+import { Activity, Clock3, Cpu, List, MemoryStick, Rows2 } from "lucide-react";
+import { PokoWindow } from "@/components/PokoWindow";
 import { useClientMetrics } from "@/hooks/useClientMetrics";
+import { processes, type AppId, type AppState, type AppWindowProps } from "@/lib/types";
 
-type MonitorAppProps = {
-  open: boolean;
-  onOpenChange: (value: boolean) => void;
-  zIndex: number;
-  active: boolean;
-  onFocus: () => void;
+function Meter({ value, history, chart }: { value: number | null; history: number[]; chart: boolean }) {
+  if (value === null) return <span className="unavailable">Unavailable</span>;
+  if (!chart) {
+    return (
+      <div className="meter" aria-hidden="true">
+        <span style={{ transform: `scaleX(${value / 100})` }} />
+      </div>
+    );
+  }
+  const max = Math.max(1, ...history);
+  return (
+    <div className="samples" title={`Last ${history.length} samples. Scale 0 to ${max}%`}>
+      {history.map((sample, i) => (
+        <span key={i} style={{ height: `${sample * 100 / max}%` }} title={`${sample}%`} />
+      ))}
+    </div>
+  );
+}
+
+type MonitorProps = AppWindowProps & {
+  apps: Record<AppId, AppState>;
+  onLaunch: (app: AppId) => void;
 };
 
-export const MonitorApp = forwardRef<PokoWindowHandle, MonitorAppProps>(function MonitorApp({
-  open,
-  onOpenChange,
-  zIndex,
-  active,
-  onFocus
-}, ref) {
-  const windowRef = useRef<PokoWindowHandle | null>(null);
-  const { cpuLoad, cores, uptime, memoryPercent, memoryLabel, memoryHint, processes } = useClientMetrics();
-
-  useImperativeHandle(ref, () => ({
-    restore: (focus?: () => void) => windowRef.current?.restore(focus)
-  }), []);
+export function MonitorApp({ apps, onLaunch, ...props }: MonitorProps) {
+  const [chart, setChart] = useState(false);
+  const [list, setList] = useState(false);
+  const { cpuLoad, cpuSource, cores, uptime, memoryMB, memoryPercent, cpuHistory, memoryHistory } =
+    useClientMetrics(props.state === "open");
+  const time = [Math.floor(uptime / 3600), Math.floor(uptime / 60) % 60, uptime % 60]
+    .map((n) => String(n).padStart(2, "0")).join(":");
+  const modeLabel = chart ? "Show usage meters" : "Show history";
+  const ModeIcon = chart ? Rows2 : Activity;
+  const listLabel = list ? "Show usage" : "Show processes";
+  const ListIcon = list ? Activity : List;
 
   return (
     <PokoWindow
-      ref={windowRef}
-      open={open}
-      onOpenChange={onOpenChange}
+      key={props.layoutVersion}
+      {...props}
+      id="monitor"
       title="System Monitor"
-      subtitle="page CPU and JS heap metrics"
-      icon="MON"
-      zIndex={zIndex}
-      active={active}
-      initialBounds={{ top: 648, left: 632, width: 592, height: 360 }}
-      onFocus={onFocus}
+      actions={
+        <>
+          {!list && <button title={modeLabel} aria-label={modeLabel} onClick={() => setChart(!chart)}>
+            <ModeIcon size={17} />
+          </button>}
+          <button title={listLabel} aria-label={listLabel} onClick={() => setList(!list)}>
+            <ListIcon size={17} />
+          </button>
+        </>
+      }
     >
-      <div className="h-full overflow-y-auto p-4">
-        <div className="monitor-stats-grid mb-4 grid grid-cols-2 gap-3">
-          <div className="monitor-card">
-            <div className="label">Page CPU</div>
-            <div className="value">{cpuLoad}%</div>
-            <div className="bar"><span style={{ width: `${cpuLoad}%` }} /></div>
-            <div className="hint">main-thread load, {cores} logical cores</div>
+      <div className="monitor-app">
+        {list ? (
+          <div className="processes">
+            <div><span>PID</span><span>Process</span><span>State</span></div>
+            {processes.filter(({ id }) => apps[id] !== "closed").map(({ id, pid, name }) => (
+              <button key={id} title={`Open ${name}`} onClick={() => onLaunch(id)}>
+                <span>{pid}</span><span>{name}</span><span>{apps[id]}</span>
+              </button>
+            ))}
           </div>
-
-          <div className="monitor-card">
-            <div className="label">Page RAM</div>
-            <div className="value">{memoryLabel}</div>
-            <div className="bar"><span style={{ width: `${memoryPercent}%` }} /></div>
-            <div className="hint">{memoryHint}</div>
+        ) : <div className="metrics">
+          <div className="metric cpu" title={cpuSource === "longtask" ? "Page time spent in long main-thread tasks" : "Page event loop delay estimate"}>
+            <div className="metric-label"><Cpu size={17} />{cpuSource === "longtask" ? "CPU · Long tasks" : "CPU · Loop delay"}<b>{cpuLoad.toFixed(1)}%</b></div>
+            <Meter value={cpuLoad} history={cpuHistory} chart={chart} />
           </div>
-        </div>
-
-        <div className="monitor-card">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="label">process list</span>
-            <span className="text-xs text-current/55">uptime {uptime}s</span>
+          <div className="metric ram" title="Used JavaScript heap relative to the browser heap limit">
+            <div className="metric-label"><MemoryStick size={17} />RAM · JS heap<b>{memoryMB === null ? "" : `${memoryMB} MB`}</b></div>
+            <Meter value={memoryPercent} history={memoryHistory} chart={chart} />
           </div>
-          <div className="process-row header">
-            <span>PID</span>
-            <span>APP</span>
-            <span>CPU</span>
-            <span>MEM</span>
-          </div>
-          {processes.map((process) => (
-            <div key={process.pid} className="process-row">
-              <span>{process.pid}</span>
-              <span>{process.name}</span>
-              <span>{process.cpu}%</span>
-              <span>{process.mem}MB</span>
-            </div>
-          ))}
-        </div>
+        </div>}
+        <footer className="monitor-footer">
+          <span>{cores ? `${cores} logical cores` : "Browser session"}</span>
+          <span title="Session uptime"><Clock3 size={14} />{time}</span>
+        </footer>
       </div>
     </PokoWindow>
   );
-});
+}

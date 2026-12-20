@@ -1,157 +1,130 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { PokoWindow, type PokoWindowHandle } from "@/components/PokoWindow";
-import { useTerminal, type TerminalLine, type TerminalTone } from "@/hooks/useTerminal";
+import { memo, useEffect } from "react";
+import {
+  CircleQuestionMark, CodeXml, CornerDownLeft, FolderCode, UserRound,
+  Terminal, Trash2, ExternalLink
+} from "lucide-react";
+import { PokoWindow } from "@/components/PokoWindow";
+import { useTerminal, type TerminalLine } from "@/hooks/useTerminal";
+import type { AppId, AppState, AppWindowProps } from "@/lib/types";
 
-type PortfolioTerminalProps = {
-  open: boolean;
-  onOpenChange: (value: boolean) => void;
-  zIndex: number;
-  active: boolean;
-  onFocus: () => void;
+type PortfolioTerminalProps = AppWindowProps & {
+  onLaunch: (app: AppId) => void;
+  apps: Record<AppId, AppState>;
 };
 
-function toneClass(tone?: TerminalTone) {
-  return [
-    tone === "muted" ? "text-current/58" : "",
-    tone === "accent" ? "text-[var(--terminal-accent)]" : "",
-    tone === "success" ? "text-emerald-300" : "",
-    tone === "warning" ? "text-amber-300" : "",
-    tone === "error" ? "text-rose-300" : ""
-  ].filter(Boolean).join(" ");
+const shortcuts = [
+  { name: "whoami", Icon: UserRound },
+  { name: "skills", Icon: CodeXml },
+  { name: "projects", Icon: FolderCode },
+  { name: "help", Icon: CircleQuestionMark }
+];
+
+function Prompt({ value }: { value: string }) {
+  const [user, path] = value.split(":");
+  return <span className="terminal-prompt">{user}<span>:</span><b>{path.slice(0, -1)}</b><span>$</span></span>;
 }
 
-function TerminalLineView({ line }: { line: TerminalLine }) {
-  if (line.kind === "command") {
-    return (
-      <>
-        <span className="terminal-prompt">poko@poko-os:~$ </span>
-        <span>{line.command}</span>
-      </>
-    );
+const TerminalLineView = memo(function TerminalLineView({ line }: { line: TerminalLine }) {
+  switch (line.kind) {
+    case "command":
+      return <div className="command-line"><Prompt value={line.prompt ?? "poko@poko-os:~$"} /> {line.command}</div>;
+    case "fetch":
+      return (
+        <div className="neofetch">
+          <img className="fetch-mark" src="/images/poko-shell.svg" width={168} height={144} alt="" draggable={false} />
+          <div className="fetch-info">
+            <strong>poko<span>@</span>poko-os</strong>
+            <dl>
+              <dt>OS</dt><dd>PokoOS</dd>
+              <dt>Role</dt><dd>System Engineer</dd>
+              <dt>Focus</dt><dd>DevOps &amp; Automation</dd>
+              <dt>Stack</dt><dd>Linux, Docker, CI/CD</dd>
+              <dt>Shell</dt><dd>poko-sh</dd>
+            </dl>
+            <div className="palette" aria-hidden="true">
+              {["#6a81aa", "#f597ad", "#76d7be", "#f8ce83", "#7dbdfb", "#bbabf2", "#71d9ed", "#d4e3f0"]
+                .map((color) => <span key={color} style={{ backgroundColor: color }} />)}
+            </div>
+          </div>
+        </div>
+      );
+    case "group":
+      return <div className={line.tone}>{line.lines.join("\n")}</div>;
+    case "link":
+      return <a href={line.href} target="_blank" rel="noopener noreferrer">{line.label} <ExternalLink size={13} /></a>;
+    case "empty":
+      return <br />;
+    case "text":
+      return <div className={line.tone}>{line.text}</div>;
   }
+});
 
-  if (line.kind === "group") {
-    return (
-      <>
-        {line.lines.map((item) => (
-          <span key={item} className={`block whitespace-pre-wrap ${toneClass(line.tone)}`}>
-            {item}
-          </span>
-        ))}
-      </>
-    );
-  }
-
-  if (line.kind === "link") {
-    return (
-      <a
-        className="inline-flex items-center gap-2 rounded-md border border-current/25 px-2 py-0.5 text-[0.82rem] transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-current/40"
-        href={line.href}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <span>{line.label}</span>
-        <span className="text-current/45">{line.text}</span>
-      </a>
-    );
-  }
-
-  if (line.kind === "empty") {
-    return <br />;
-  }
-
-  return <span className={toneClass(line.tone)}>{line.text}</span>;
-}
-
-export const PortfolioTerminal = forwardRef<PokoWindowHandle, PortfolioTerminalProps>(function PortfolioTerminal({
-  open,
-  onOpenChange,
-  zIndex,
-  active,
-  onFocus
-}, ref) {
-  const windowRef = useRef<PokoWindowHandle | null>(null);
+export function PortfolioTerminal({ apps, onLaunch, ...props }: PortfolioTerminalProps) {
   const {
-    prompt,
-    cmdInput,
-    setCmdInput,
-    inputRef,
-    contentRef,
-    terminalLines,
-    runCommand,
-    focusCommandInput,
-    scrollToBottom,
-    handleKeydown
-  } = useTerminal();
-
-  useImperativeHandle(ref, () => ({
-    restore: (focus?: () => void) => windowRef.current?.restore(focus ?? focusCommandInput)
-  }), [focusCommandInput]);
+    prompt, cmdInput, setCmdInput, inputRef, contentRef, terminalLines, activeTheme,
+    runCommand, focusCommandInput, scrollToBottom, handleKeydown
+  } = useTerminal({ onLaunch, apps });
 
   useEffect(() => {
-    window.requestAnimationFrame(() => {
-      focusCommandInput();
+    if (props.state === "open" && props.active) {
+      if (window.matchMedia("(pointer: fine)").matches) focusCommandInput();
       scrollToBottom();
-    });
-  }, [focusCommandInput, scrollToBottom]);
+    } else {
+      inputRef.current?.blur();
+    }
+  }, [props.state, props.active, props.layoutVersion, focusCommandInput, scrollToBottom, inputRef]);
 
   return (
     <PokoWindow
-      ref={windowRef}
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Poko Terminal"
-      subtitle="Linux command line for PokoOS"
-      icon=">_"
-      zIndex={zIndex}
-      active={active}
-      initialBounds={{ top: 96, left: 64, width: 540, height: 536 }}
-      onFocus={onFocus}
+      key={props.layoutVersion}
+      {...props}
+      id="terminal"
+      title="Terminal"
+      actions={<button title="Clear terminal" aria-label="Clear terminal" onClick={() => runCommand("clear")}><Trash2 size={16} /></button>}
     >
-      <div className="terminal-app grid h-full grid-rows-[minmax(0,1fr)_auto] overflow-hidden">
+      <div className="terminal-app" data-accent={activeTheme}>
         <div
           ref={contentRef}
-          className="terminal-output min-h-0 overflow-y-auto px-4 py-3 text-[0.86rem] leading-6"
-          onClick={focusCommandInput}
+          className="terminal-output"
+          onClick={(event) => {
+            if (!window.getSelection()?.toString() && !(event.target as Element).closest("a")) focusCommandInput();
+          }}
         >
-          {terminalLines.map((line, index) => (
-            <div
-              key={`${line.kind}-${index}`}
-              className={`terminal-line ${line.kind === "command" ? "mt-2" : ""}`}
-            >
-              <TerminalLineView line={line} />
-            </div>
-          ))}
+          <div role="log" aria-label="Terminal output">
+            {terminalLines.map((line, index) => <TerminalLineView key={index} line={line} />)}
+          </div>
+          <form className="terminal-input" onSubmit={(event) => { event.preventDefault(); runCommand(); }}>
+            <label>
+              <Prompt value={prompt} />
+              <span className="input-wrap">
+                <input
+                  ref={inputRef}
+                  value={cmdInput}
+                  onChange={(event) => setCmdInput(event.target.value)}
+                  aria-label="Terminal command"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  enterKeyHint="send"
+                  spellCheck={false}
+                  onKeyDown={handleKeydown}
+                  maxLength={1024}
+                />
+                {!cmdInput && <span className="cursor" />}
+              </span>
+            </label>
+            <button className="send-command" title="Run command" aria-label="Run command"><CornerDownLeft size={16} /></button>
+          </form>
         </div>
-
-        <form className="terminal-input-row border-t px-4 py-2" onSubmit={(event) => { event.preventDefault(); runCommand(); }}>
-          <label className="flex items-center gap-2 text-sm">
-            <span className="terminal-prompt shrink-0">{prompt}</span>
-            <input
-              ref={inputRef}
-              value={cmdInput}
-              onChange={(event) => setCmdInput(event.target.value)}
-              className="min-w-0 flex-1 border-0 bg-transparent text-current outline-none placeholder:text-current/32"
-              type="text"
-              aria-label="Terminal command"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="try neofetch"
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  runCommand();
-                  return;
-                }
-
-                handleKeydown(event);
-              }}
-            />
-          </label>
-        </form>
+        <footer className="shortcuts">
+          <Terminal size={17} aria-hidden="true" />
+          {shortcuts.map(({ name, Icon }) => (
+            <button key={name} onClick={() => runCommand(name)}><Icon size={15} />{name}</button>
+          ))}
+        </footer>
       </div>
     </PokoWindow>
   );
-});
+}

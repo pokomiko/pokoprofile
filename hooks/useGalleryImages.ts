@@ -1,99 +1,48 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import manifest from "@/public/images/vrchat/manifest.json";
 
-export type GalleryImage = {
-  src: string;
-  thumb: string;
-  alt: string;
-  source: "classic" | "vrchat";
-};
+const classicImages = Array.from({ length: 10 }, (_, index) => ({
+  src: `/images/slide${index + 1}.webp`,
+  thumb: `/images/thumbs/slide${index + 1}.webp`,
+  alt: `Classic Poko gallery ${index + 1}`
+}));
 
-const classicImages: GalleryImage[] = Array.from({ length: 10 }, (_, index) => {
-  const file = `slide${index + 1}.webp`;
+const images = [...manifest.images, ...classicImages];
 
-  return {
-    src: `/images/${file}`,
-    thumb: `/images/${file}`,
-    alt: `Classic Poko gallery ${index + 1}`,
-    source: "classic"
-  };
-});
+export function useGalleryImages(visible: boolean) {
+  const [currentIndex, setCurrentIndex] = useState(1);
+  const [playing, setPlaying] = useState(true);
+  const [grid, setGrid] = useState(false);
 
-const vrchatImages: GalleryImage[] = Array.from({ length: 25 }, (_, index) => {
-  const file = `vrchat-${String(index + 1).padStart(2, "0")}.webp`;
-
-  return {
-    src: `/images/vrchat/${file}`,
-    thumb: `/images/vrchat/thumbs/${file}`,
-    alt: `Poko VRChat gallery ${index + 1}`,
-    source: "vrchat"
-  };
-});
-
-const images = [...classicImages, ...vrchatImages];
-
-export function useGalleryImages() {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isSlideshowPlaying, setIsSlideshowPlaying] = useState(true);
-  const currentImage = images[currentIndex] ?? images[0];
-
-  const showImage = useCallback((index: number) => {
-    setCurrentIndex((index + images.length) % images.length);
+  const step = useCallback((direction: number) => {
+    setCurrentIndex((index) => (index + direction + images.length) % images.length);
   }, []);
-  const nextImage = useCallback(() => {
-    setCurrentIndex((index) => (index + 1) % images.length);
-  }, []);
-  const previousImage = useCallback(() => {
-    setCurrentIndex((index) => (index - 1 + images.length) % images.length);
-  }, []);
-  const startSlideshow = useCallback(() => setIsSlideshowPlaying(true), []);
-  const stopSlideshow = useCallback(() => setIsSlideshowPlaying(false), []);
-  const toggleSlideshow = useCallback(() => setIsSlideshowPlaying((playing) => !playing), []);
 
   useEffect(() => {
-    if (!isSlideshowPlaying) {
-      return undefined;
+    if (!visible || !playing || grid) return;
+    let timer: number;
+    function schedule() {
+      window.clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(() => step(1), 9000);
     }
-
-    let interval: number | undefined;
-
-    function stopTimer() {
-      if (interval !== undefined) {
-        window.clearInterval(interval);
-        interval = undefined;
-      }
-    }
-
-    function syncTimer() {
-      if (document.visibilityState === "visible" && interval === undefined) {
-        interval = window.setInterval(() => {
-          setCurrentIndex((index) => (index + 1) % images.length);
-        }, 6500);
-      } else if (document.visibilityState !== "visible") {
-        stopTimer();
-      }
-    }
-
-    syncTimer();
-    document.addEventListener("visibilitychange", syncTimer);
-
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
     return () => {
-      stopTimer();
-      document.removeEventListener("visibilitychange", syncTimer);
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
     };
-  }, [isSlideshowPlaying]);
+  }, [currentIndex, visible, playing, grid, step]);
 
-  return {
-    images,
-    currentIndex,
-    currentImage,
-    isSlideshowPlaying,
-    showImage,
-    nextImage,
-    previousImage,
-    startSlideshow,
-    stopSlideshow,
-    toggleSlideshow
-  };
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setPlaying(false);
+  }, []);
+
+  function select(index: number) {
+    setCurrentIndex(index);
+    setGrid(false);
+  }
+
+  return { images, currentIndex, playing, grid, step, select, setGrid, setPlaying };
 }

@@ -1,105 +1,103 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { PokoWindow, type PokoWindowHandle } from "@/components/PokoWindow";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, ImageIcon, LayoutGrid, Pause, Play } from "lucide-react";
+import { PokoWindow } from "@/components/PokoWindow";
 import { useGalleryImages } from "@/hooks/useGalleryImages";
-import { cx } from "@/lib/cx";
+import type { AppWindowProps } from "@/lib/types";
 
-type GalleryAppProps = {
-  open: boolean;
-  onOpenChange: (value: boolean) => void;
-  zIndex: number;
-  active: boolean;
-  onFocus: () => void;
-};
-
-export const GalleryApp = forwardRef<PokoWindowHandle, GalleryAppProps>(function GalleryApp({
-  open,
-  onOpenChange,
-  zIndex,
-  active,
-  onFocus
-}, ref) {
-  const windowRef = useRef<PokoWindowHandle | null>(null);
-  const {
-    images,
-    currentIndex,
-    currentImage,
-    isSlideshowPlaying,
-    showImage,
-    nextImage,
-    previousImage,
-    startSlideshow,
-    stopSlideshow,
-    toggleSlideshow
-  } = useGalleryImages();
-
-  useImperativeHandle(ref, () => ({
-    restore: (focus?: () => void) => windowRef.current?.restore(focus)
-  }), []);
+function GalleryPhoto({ src, alt }: { src: string; alt: string }) {
+  const [shown, setShown] = useState({ src, alt });
 
   useEffect(() => {
-    if (open) {
-      startSlideshow();
-    } else {
-      stopSlideshow();
+    if (src === shown.src) return;
+    const next = new Image();
+    let canceled = false;
+    next.src = src;
+    next.decode().then(() => {
+      if (!canceled) setShown({ src, alt });
+    }).catch(() => {
+      if (!canceled) setShown({ src, alt: "Image unavailable" });
+    });
+    return () => { canceled = true; };
+  }, [src, alt, shown.src]);
+
+  return (
+    <>
+      <img className="gallery-backdrop" src={shown.src} alt="" draggable={false} />
+      <img className="gallery-photo" key={shown.src} src={shown.src} alt={shown.alt} draggable={false} decoding="async" />
+    </>
+  );
+}
+
+export function GalleryApp(props: AppWindowProps) {
+  const { images, currentIndex, grid, playing, step, select, setGrid, setPlaying } = useGalleryImages(props.state === "open");
+  const swipeStart = useRef<number | null>(null);
+  const gridLabel = grid ? "Show photo" : "Show thumbnails";
+  const playLabel = playing ? "Pause slideshow" : "Play slideshow";
+  const GridIcon = grid ? ImageIcon : LayoutGrid;
+  const PlayIcon = playing ? Pause : Play;
+  const current = images[currentIndex];
+
+  useEffect(() => {
+    if (!props.active) return;
+    function navigate(event: KeyboardEvent) {
+      if (event.key === "Escape") setGrid(false);
+      if (grid) return;
+      if (event.key === "ArrowLeft") step(-1);
+      if (event.key === "ArrowRight") step(1);
     }
-  }, [open, startSlideshow, stopSlideshow]);
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  }, [props.active, grid, setGrid, step]);
 
   return (
     <PokoWindow
-      ref={windowRef}
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Poko Gallery"
-      subtitle="VRChat Gallery"
-      icon="GAL"
-      zIndex={zIndex}
-      active={active}
-      initialBounds={{ top: 96, left: 632, width: 592, height: 536 }}
-      onFocus={onFocus}
-      actions={(
-        <div className="flex items-center gap-2 text-xs text-current/55">
-          <button className="slideshow-toggle" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); toggleSlideshow(); }}>
-            {isSlideshowPlaying ? "Pause" : "Play"}
-          </button>
-          <span>{currentIndex + 1} / {images.length}</span>
-        </div>
-      )}
+      key={props.layoutVersion}
+      {...props}
+      id="gallery"
+      title="VRChat Gallery"
+      actions={
+        <button title={gridLabel} aria-label={gridLabel} onClick={() => setGrid(!grid)}>
+          <GridIcon size={16} />
+        </button>
+      }
     >
-      <div className="gallery-layout grid h-full grid-cols-[minmax(0,1fr)_12.5rem] overflow-hidden">
-        <section className="relative min-h-0 overflow-hidden bg-black/20">
-          <img
-            key={currentImage.src}
-            className="gallery-main-image h-full w-full object-contain"
-            src={currentImage.src}
-            alt={currentImage.alt}
-            loading="eager"
-            fetchPriority="high"
-            decoding="async"
-          />
-
-          <div className="image-badge">{currentImage.source === "classic" ? "Classic" : "VRChat"}</div>
-          <button className="nav-button left-4" type="button" aria-label="Previous image" onClick={previousImage}>&lsaquo;</button>
-          <button className="nav-button right-4" type="button" aria-label="Next image" onClick={nextImage}>&rsaquo;</button>
-        </section>
-
-        <aside className="gallery-rail min-h-0 overflow-y-auto border-l p-3">
+      {grid ? (
+        <div className="gallery-grid">
           {images.map((image, index) => (
             <button
               key={image.src}
-              className={cx("thumb-button mb-2 block w-full overflow-hidden rounded-lg border text-left", index === currentIndex && "active")}
-              type="button"
-              onClick={() => showImage(index)}
+              aria-current={index === currentIndex}
+              onClick={() => select(index)}
+              title={image.alt}
             >
-              <img className="aspect-video w-full object-cover" src={image.thumb} alt={image.alt} loading="lazy" decoding="async" />
-              <span className="block px-2 py-1 text-[0.66rem] text-current/62">
-                {image.source === "classic" ? "Classic" : "VRChat"} {String(index + 1).padStart(2, "0")}
-              </span>
+              <img src={image.thumb} loading="lazy" decoding="async" alt={image.alt} />
             </button>
           ))}
-        </aside>
-      </div>
+        </div>
+      ) : (
+        <div className="gallery-view">
+          <div
+            className="gallery-stage"
+            onTouchStart={(event) => { swipeStart.current = event.touches[0].clientX; }}
+            onTouchEnd={(event) => {
+              if (swipeStart.current === null) return;
+              const dx = event.changedTouches[0].clientX - swipeStart.current;
+              if (Math.abs(dx) > 45) step(dx > 0 ? -1 : 1);
+              swipeStart.current = null;
+            }}
+          >
+            <GalleryPhoto src={current.src} alt={current.alt} />
+          </div>
+          <footer className="gallery-controls">
+            <span>{String(currentIndex + 1).padStart(2, "0")} / {images.length}</span>
+            <button title="Previous image" aria-label="Previous image" onClick={() => step(-1)}><ChevronLeft size={19} /></button>
+            <button title={playLabel} aria-label={playLabel} onClick={() => setPlaying(!playing)}><PlayIcon size={14} fill="currentColor" /></button>
+            <button title="Next image" aria-label="Next image" onClick={() => step(1)}><ChevronRight size={19} /></button>
+          </footer>
+        </div>
+      )}
     </PokoWindow>
   );
-});
+}
