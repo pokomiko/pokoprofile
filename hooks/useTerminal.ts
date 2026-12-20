@@ -114,7 +114,7 @@ const portfolio = {
   },
   monitoring: {
     "README.md": [group([
-      "CPU: main-thread time in long tasks, or event-loop delay estimate",
+      "CPU: estimated main-thread load from delayed samples, with long-task or timer fallback",
       "RAM: JS heap when available",
       "Launch: top"
     ])]

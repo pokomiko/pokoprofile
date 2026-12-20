@@ -29,7 +29,7 @@ const links = [
   { label: "Facebook", href: "https://www.facebook.com/pokomiko", logo: <span className="facebook">f</span> },
   { label: "X", href: "https://x.com/Poko_miko", logo: <span className="x-logo">&#x1D54F;</span> },
   { label: "VRChat", href: "https://vrchat.com/home/user/usr_21c3ad19-5da2-4f9b-b373-0d0d8af38c7a",
-    logo: <img src="/images/vrchat-icon.webp" width={34} height={34} alt="" /> }
+    logo: <span className="vrchat-logo" /> }
 ];
 
 function SocialLinks() {
@@ -46,7 +46,6 @@ function SocialLinks() {
 
 function Clock() {
   const [now, setNow] = useState<Date>();
-  const [online, setOnline] = useState(true);
 
   useEffect(() => {
     let timer: number;
@@ -56,33 +55,40 @@ function Clock() {
       setNow(new Date());
       timer = window.setTimeout(tick, 60000 - Date.now() % 60000);
     }
-    function updateNetwork() {
-      setOnline(navigator.onLine);
-    }
     tick();
-    updateNetwork();
-    window.addEventListener("online", updateNetwork);
-    window.addEventListener("offline", updateNetwork);
     document.addEventListener("visibilitychange", tick);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("online", updateNetwork);
-      window.removeEventListener("offline", updateNetwork);
       document.removeEventListener("visibilitychange", tick);
     };
   }, []);
 
   return (
-    <>
-      <time className="clock" dateTime={now?.toISOString()} title={now?.toDateString()}>
-        <CalendarDays size={16} />
-        <span>{now?.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</span>
-        <b>{now?.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</b>
-      </time>
-      <span className="network" title={online ? "Online" : "Offline"}>
-        {online ? <Wifi size={18} aria-label="Online" /> : <WifiOff size={18} aria-label="Offline" />}
-      </span>
-    </>
+    <time className="clock" dateTime={now?.toISOString()} title={now?.toDateString()}>
+      <CalendarDays />
+      <span>{now?.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</span>
+      <b>{now?.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</b>
+    </time>
+  );
+}
+
+function NetworkStatus() {
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
+  return (
+    <span className="network" title={online ? "Online" : "Offline"}>
+      {online ? <Wifi aria-label="Online" /> : <WifiOff aria-label="Offline" />}
+    </span>
   );
 }
 
@@ -141,18 +147,19 @@ export function PokoTopBar({
             aria-pressed={activeApp === id}
             onClick={() => onLaunch(id)}
           >
-            <Icon size={21} strokeWidth={2.2} />
+            <Icon strokeWidth={2.2} />
           </button>
         ))}
       </nav>
+      <Clock />
       <div className="topbar-right">
         <SocialLinks />
-        <Clock />
+        <NetworkStatus />
         <button className="icon-button" title={themeLabel} aria-label={themeLabel} onClick={onToggleTheme}>
-          {theme === "dark" ? <Sun size={19} /> : <Moon size={18} />}
+          {theme === "dark" ? <Sun /> : <Moon />}
         </button>
         <button className="icon-button desktop-toggle" title={desktopLabel} aria-label={desktopLabel} onClick={onToggleDesktop}>
-          <DesktopIcon size={18} />
+          <DesktopIcon />
         </button>
       </div>
     </header>

@@ -6,6 +6,12 @@ import { PokoWindow } from "@/components/PokoWindow";
 import { useClientMetrics } from "@/hooks/useClientMetrics";
 import { processes, type AppId, type AppState, type AppWindowProps } from "@/lib/types";
 
+const cpuLabels = {
+  probe: { name: "CPU · Page estimate", hint: "Estimated main-thread load from delayed messages, sampled every second" },
+  longtask: { name: "CPU · Long tasks", hint: "Page time spent in long main-thread tasks" },
+  delay: { name: "CPU · Loop delay", hint: "Page event loop delay estimate" }
+};
+
 function Meter({ value, history, chart }: { value: number | null; history: number[]; chart: boolean }) {
   if (value === null) return <span className="unavailable">Unavailable</span>;
   if (!chart) {
@@ -70,9 +76,12 @@ export function MonitorApp({ apps, onLaunch, ...props }: MonitorProps) {
             ))}
           </div>
         ) : <div className="metrics">
-          <div className="metric cpu" title={cpuSource === "longtask" ? "Page time spent in long main-thread tasks" : "Page event loop delay estimate"}>
-            <div className="metric-label"><Cpu size={17} />{cpuSource === "longtask" ? "CPU · Long tasks" : "CPU · Loop delay"}<b>{cpuLoad.toFixed(1)}%</b></div>
-            <Meter value={cpuLoad} history={cpuHistory} chart={chart} />
+          <div className="metric cpu" title={cpuLabels[cpuSource].hint}>
+            <div className="metric-label">
+              <Cpu size={17} />{cpuLabels[cpuSource].name}
+              <b>{cpuLoad === null ? "..." : `${cpuLoad.toFixed(1)}%`}</b>
+            </div>
+            <Meter value={cpuLoad ?? 0} history={cpuHistory} chart={chart} />
           </div>
           <div className="metric ram" title="Used JavaScript heap relative to the browser heap limit">
             <div className="metric-label"><MemoryStick size={17} />RAM · JS heap<b>{memoryMB === null ? "" : `${memoryMB} MB`}</b></div>
@@ -81,7 +90,7 @@ export function MonitorApp({ apps, onLaunch, ...props }: MonitorProps) {
         </div>}
         <footer className="monitor-footer">
           <span>{cores ? `${cores} logical cores` : "Browser session"}</span>
-          <span title="Session uptime"><Clock3 size={14} />{time}</span>
+          <span title="Session uptime"><Clock3 key={uptime} size={14} />{time}</span>
         </footer>
       </div>
     </PokoWindow>
