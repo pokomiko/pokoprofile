@@ -116,24 +116,6 @@ button:hover, .topbar a:hover, summary:hover { background-color: var(--hover); }
   pointer-events: none;
 }
 
-.boot-screen {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 25px;
-  background: #d5edff;
-  animation: boot-exit .34s .83s ease both;
-  pointer-events: none;
-}
-[data-theme="dark"] .boot-screen { background: #163554; }
-.boot-screen img { animation: appear .45s var(--ease) both; filter: drop-shadow(0 6px 12px #1573b233); }
-.boot-track { height: 4px; width: 174px; background: #ffffff99; overflow: hidden; border-radius: 4px; }
-.boot-track span { display: block; height: 100%; background: #65aeed; animation: progress .8s var(--ease) both; }
-@keyframes progress { from { transform: translateX(-100%); } }
-@keyframes boot-exit { to { opacity: 0; visibility: hidden; } }
 @keyframes appear { from { transform: translateY(9px) scale(.98); opacity: 0; } }
 
 .topbar {
@@ -660,6 +642,5 @@ button:hover, .topbar a:hover, summary:hover { background-color: var(--hover); }
   .palette { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .boot-screen { display: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

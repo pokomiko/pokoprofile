@@ -18,6 +18,8 @@ function subscribeLayout(notify: () => void) {
 }
 
 export function PokoDesktop() {
+  const [booting, setBooting] = useState(true);
+  const finishBoot = useCallback(() => setBooting(false), []);
   const [theme, setTheme] = useState<Theme>("light");
   const [apps, setApps] = useState(initialApps);
   const [stack, setStack] = useState(defaultStack);
@@ -78,7 +80,7 @@ export function PokoDesktop() {
     return {
       state: session[id],
       zIndex: 10 + stack.indexOf(id),
-      active: active === id,
+      active: !booting && active === id,
       layoutVersion,
       onFocus: () => focusApp(id),
       onHide: (state) => setApps((current) => ({ ...current, [id]: state }))
@@ -95,24 +97,26 @@ export function PokoDesktop() {
         draggable={false}
       />
       <img className="desktop-logo" src="/images/poko-mark.webp" alt="Poko" draggable={false} />
-      <PokoTopBar
-        activeApp={active}
-        apps={apps}
-        theme={theme}
-        showDesktop={showDesktop}
-        onLaunch={launchApp}
-        onArrange={arrangeWindows}
-        onToggleDesktop={() => setShowDesktop(!showDesktop)}
-        onToggleTheme={() => changeTheme(theme === "dark" ? "light" : "dark")}
-      />
-      <PortfolioTerminal
-        {...windowProps("terminal")}
-        onLaunch={launchApp}
-        apps={session}
-      />
-      <GalleryApp {...windowProps("gallery")} />
-      <MonitorApp {...windowProps("monitor")} apps={session} onLaunch={launchApp} />
-      <BootScreen />
+      <div inert={booting}>
+        <PokoTopBar
+          activeApp={active}
+          apps={apps}
+          theme={theme}
+          showDesktop={showDesktop}
+          onLaunch={launchApp}
+          onArrange={arrangeWindows}
+          onToggleDesktop={() => setShowDesktop(!showDesktop)}
+          onToggleTheme={() => changeTheme(theme === "dark" ? "light" : "dark")}
+        />
+        <PortfolioTerminal
+          {...windowProps("terminal")}
+          onLaunch={launchApp}
+          apps={session}
+        />
+        <GalleryApp {...windowProps("gallery")} />
+        <MonitorApp {...windowProps("monitor")} apps={session} onLaunch={launchApp} />
+      </div>
+      {booting && <BootScreen onComplete={finishBoot} />}
     </main>
   );
 }

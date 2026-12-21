@@ -10,6 +10,7 @@ const classicImages = Array.from({ length: 10 }, (_, index) => ({
 }));
 
 const images = [...manifest.images, ...classicImages];
+export const gallerySize = images.length;
 
 export function useGalleryImages(visible: boolean) {
   const [currentIndex, setCurrentIndex] = useState(1);
