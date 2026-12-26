@@ -31,14 +31,14 @@ The visual direction is calm, airy, and light-blue friendly: polished enough for
 
 ## Development
 
-Use Node.js 24.x. Run `nvm use` to select the version recorded in `.nvmrc`.
+Use Node.js 26.x. Run `nvm use` to select the version recorded in `.nvmrc`.
 
 The UI uses Lucide React icons and self-hosted JetBrains Mono for the terminal. Tailwind CSS 4 runs through its PostCSS plugin.
 
 Install dependencies and start the Next.js development server:
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -50,6 +50,8 @@ npm start
 ```
 
 ## Deployment
+
+Keep the Vercel project's Node.js version aligned with `engines.node` in `package.json`. Vercel manages patch updates within that major version. Next.js uses the deployment ID to version asset URLs and reload on navigation when versions differ. This does not enable Vercel's deployment-specific routing.
 
 The app includes non-root deployment artifacts:
 

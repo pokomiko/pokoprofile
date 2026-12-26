@@ -1,4 +1,6 @@
-FROM node:24.24.0-bookworm-slim AS deps
+FROM node:26.15.1-bookworm-slim AS base
+
+FROM base AS deps
 
 WORKDIR /app
 ENV NODE_ENV=development
@@ -6,7 +8,7 @@ ENV NODE_ENV=development
 COPY package*.json ./
 RUN npm ci
 
-FROM node:24.24.0-bookworm-slim AS builder
+FROM base AS builder
 
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -17,7 +19,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-FROM node:24.24.0-bookworm-slim AS runner
+FROM base AS runner
 
 WORKDIR /app
 
