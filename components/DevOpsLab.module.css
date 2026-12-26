@@ -24,6 +24,7 @@
   display: flex;
   flex-direction: column;
 }
+.content > * { flex-shrink: 0; }
 .lab h3 { font-weight: 650; }
 .lab button { gap: 6px; font-weight: 600; }
 .lab button:disabled { opacity: .55; cursor: default; transform: none; }
@@ -117,7 +118,35 @@
 .pods li:hover img { transform: translateY(-2px) rotate(-6deg); }
 .pods span::before { content: ""; display: inline-block; width: 6px; height: 6px; vertical-align: middle; margin-right: 4px; background: #37ba96; border-radius: 50%; }
 @keyframes pop { from { opacity: .35; transform: translateY(6px) scale(.8); } 55% { transform: translateY(-4px) scale(1.08); } }
-.logTitle { margin-bottom: 8px; }
+.logTitle, .headline, .repairs, .tally { display: flex; align-items: center; gap: 8px; }
+.logTitle { margin-bottom: 6px; justify-content: space-between; }
+.logTitle button, .back { min-height: 34px; padding: 7px 10px; color: var(--blue); background: var(--hover); }
+.logTitle button:hover, .back:hover { color: var(--violet); }
+.tally { color: var(--violet); }
+.readiness { margin-left: auto; color: var(--error); font: 650 13px var(--mono); }
+.readiness[data-healthy="true"] { color: var(--green); }
+.pods li[data-unready="true"] { color: var(--error); position: relative; font-weight: 700; }
+.pods li[data-unready="true"] span::before { background: currentColor; }
+.pods li[data-unready="true"] img { filter: grayscale(.85); }
+.pods li svg { position: absolute; top: 0; right: 0; fill: var(--panel); stroke-width: 2.5; }
+.drill { padding: 5px 0 17px; }
+.headline { color: var(--violet); gap: 12px; margin-bottom: 9px; }
+.headline h3 { font: 700 18px/1.5 var(--mono); color: var(--ink); }
+.headline h3:focus { outline: none; }
+.headline small { font: 600 12px var(--mono); }
+.drill[data-resolved="true"] h3, .repairs b { color: var(--green); }
+.drill p { line-height: 1.6; overflow-wrap: anywhere; }
+.miss { margin-top: 5px; color: var(--error); animation: pop .26s var(--ease); }
+.star { animation: pop .52s var(--ease); }
+.repairs { flex-wrap: wrap; margin-top: 15px; }
+.repairs button:not(.run) {
+  border: 1px solid var(--hairline);
+  background-color: var(--key);
+  padding: 10px 12px;
+  color: var(--blue);
+}
+.repairs button:not(.run):hover { background-color: var(--hover); }
+.repairs b { margin-right: auto; }
 .log {
   flex: 1 0 89px;
   min-height: 89px;
@@ -134,6 +163,9 @@
 .log [data-tag="Error"] b { color: var(--error); }
 .log [data-tag="Ready"] b, .log [data-tag="Restore"] b { color: var(--green); }
 @container app (max-width: 450px) {
+  .repairs button:not(.run) { width: 100%; }
+  .headline h3 { font-size: 16px; }
+  .drill { padding-block: 0 12px; }
   .content { padding: 14px 12px; }
   .lab, .sim { font-size: 12px; }
   .toolbar h3 { font-size: 15px; }

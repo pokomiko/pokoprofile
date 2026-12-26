@@ -13,9 +13,11 @@ const classicImages = Array.from({ length: 10 }, (_, index) => ({
 const images = [...manifest.images, ...classicImages];
 export const gallerySize = images.length;
 
-export function useGalleryImages(visible: boolean) {
+export function useGalleryImages(visible: boolean, saving: boolean) {
   const [currentIndex, setCurrentIndex] = useState(1);
-  const [playing, setPlaying] = useState(true);
+  const [playOverride, setPlaying] = useState<boolean | null>(null);
+  const [allowMotion, setAllowMotion] = useState(false);
+  const playing = playOverride ?? (allowMotion && !saving);
   const [grid, setGrid] = useState(false);
 
   const step = useCallback((direction: number) => {
@@ -38,12 +40,17 @@ export function useGalleryImages(visible: boolean) {
   }, [currentIndex, visible, playing, grid, step]);
 
   useEffect(() => {
-    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
-    if (window.matchMedia(`${compactQuery}, (prefers-reduced-motion: reduce)`).matches || connection?.saveData ||
-        ["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "")) {
-      setPlaying(false);
+    const media = window.matchMedia(`${compactQuery}, (prefers-reduced-motion: reduce)`);
+    function sync() {
+      setAllowMotion(!media.matches);
+      // Stop explicit playback when switching to a constrained layout or connection.
+      // Keep a manual pause when the user later switches back.
+      if (saving || media.matches) setPlaying((previous) => previous ? null : previous);
     }
-  }, []);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, [saving]);
 
   function select(index: number) {
     setCurrentIndex(index);

@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Activity, AppWindow, CalendarDays, Images, LayoutPanelLeft, Monitor, Rocket,
-  Moon, PanelsTopLeft, SquareTerminal, Sun, Wifi, WifiOff
+  Leaf, Moon, PanelsTopLeft, SquareTerminal, Sun, Wifi, WifiOff
 } from "lucide-react";
+import type { DataSaver } from "@/hooks/useDataSaver";
+import { dataModes } from "@/lib/dataSaver";
 import type { AppId, AppState, Theme } from "@/lib/types";
 import { cx } from "@/lib/cx";
 
 type PokoTopBarProps = {
+  data: DataSaver;
   activeApp?: AppId;
   apps: Record<AppId, AppState>;
   theme: Theme;
@@ -94,7 +97,7 @@ function NetworkStatus() {
 }
 
 export function PokoTopBar({
-  activeApp, apps, theme, showDesktop, onLaunch, onToggleTheme, onArrange, onToggleDesktop
+  activeApp, apps, theme, showDesktop, onLaunch, onToggleTheme, onArrange, onToggleDesktop, data
 }: PokoTopBarProps) {
   const menu = useRef<HTMLDetailsElement>(null);
   const themeLabel = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
@@ -126,9 +129,24 @@ export function PokoTopBar({
       <details ref={menu} className="system-menu">
         <summary aria-label="PokoOS menu" title="PokoOS menu">
           <img src="/images/poko-mark.webp" alt="Poko" width={66} height={35} />
+          {data.mode && data.saving && <Leaf className="saver-mark" size={14} aria-label="Data Saver active" />}
         </summary>
         <div className="system-options" onClick={() => { if (menu.current) menu.current.open = false; }}>
           <strong><PanelsTopLeft size={17} /> PokoOS</strong>
+          <fieldset className="data-saver" onClick={(event) => event.stopPropagation()}>
+            <legend><Leaf size={15} />Data Saver</legend>
+            <div>
+              {dataModes.map((mode) => (
+                <label key={mode}>
+                  <input type="radio" name="data-mode" value={mode} checked={mode === data.mode}
+                    onChange={() => data.select(mode)} />
+                  {mode}
+                </label>
+              ))}
+            </div>
+            <span role="status">{data.saving ? "Lite wallpaper · Preview photos" : "Standard quality"}</span>
+          </fieldset>
+          <hr />
           {launchers.map(({ id, label, Icon }) => (
             <button key={id} onClick={() => onLaunch(id)}><Icon size={16} /> {label}</button>
           ))}

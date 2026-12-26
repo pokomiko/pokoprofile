@@ -151,6 +151,24 @@ button:hover, .topbar a:hover, summary:hover { background-color: var(--hover); }
 .system-menu summary { display: grid; place-items: center; padding: 2px 4px; list-style: none; border-radius: 14px; }
 .system-menu summary::-webkit-details-marker { display: none; }
 .system-menu summary img { filter: drop-shadow(0 1px 2px rgba(24,92,153,.58)); }
+.saver-mark { position: absolute; right: 0; bottom: 0; color: #106654; fill: #acf4da; }
+.data-saver { margin: 5px 8px 9px; min-width: 0; }
+.data-saver legend { display: flex; align-items: center; gap: 6px; color: var(--green); font-weight: 650; }
+.data-saver > div { display: flex; background: var(--surface); padding: 3px; border-radius: 8px; margin-block: 6px; }
+.data-saver label {
+  flex: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 35px;
+  cursor: pointer;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.data-saver input { position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.data-saver label:has(:checked) { background: var(--hover); color: var(--blue); font-weight: 700; box-shadow: inset 0 0 0 1px var(--hairline); }
+.data-saver label:has(:focus-visible) { outline: 2px solid var(--blue); }
+.data-saver > span { display: block; color: var(--muted); font-size: 11px; }
 .system-options {
   position: absolute;
   top: calc(100% + 17px);
@@ -424,18 +442,19 @@ button:hover, .topbar a:hover, summary:hover { background-color: var(--hover); }
 .input-wrap:focus-within .cursor { animation: blink 1.15s steps(1) infinite; }
 @keyframes blink { 0%,100% { opacity: 1; } 55% { opacity: .15; } }
 .send-command { width: 32px; height: 30px; color: var(--muted); }
-.lab-link {
+.lab-strip {
   display: flex;
+  align-items: center;
   flex: none;
-  gap: 9px;
-  padding-inline: 22px;
+  padding-right: 12px;
   height: 41px;
-  font: 650 13px "Segoe UI", system-ui, sans-serif;
-  color: var(--blue);
-  border-radius: 0;
   border-top: 1px solid var(--hairline);
   background: linear-gradient(100deg, #48adff1a, #c99cff12 64%, #fbaac521);
 }
+.lab-link, .drill-shortcut { font: 650 13px "Segoe UI", system-ui, sans-serif; }
+.lab-link { flex: 1; gap: 9px; height: 100%; padding-inline: 18px 12px; color: var(--blue); border-radius: 0; }
+.drill-shortcut { color: var(--violet); gap: 6px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--hairline); }
+.drill-shortcut:hover svg { transform: rotate(-12deg); }
 .lab-link:focus-visible { outline-offset: -3px; }
 .lab-link > svg:first-child { color: var(--violet); }
 .lab-link:hover > svg:first-child { transform: translate(2px,-2px); }
@@ -475,7 +494,11 @@ button:hover, .topbar a:hover, summary:hover { background-color: var(--hover); }
   .fetch-mark { width: 29%; }
 }
 @container app (max-width: 460px) {
-  .lab-link { gap: 7px; padding-inline: 14px; height: 38px; font-size: 12px; }
+  .lab-strip { height: 40px; padding-right: 6px; }
+  .lab-link { gap: 7px; padding-inline: 10px; font-size: 12px; }
+  .drill-shortcut { padding-inline: 7px; font-size: 12px; }
+  .lab-strip:has(.drill-shortcut) .lab-link b { display: none; }
+  .lab-link > svg:last-child { margin-left: auto; }
   .lab-link span, .lab-link b { font-size: 11px; }
   .terminal-output { padding: 16px; font-size: 13px; }
   .shortcuts { justify-content: space-evenly; gap: 3px; padding-inline: 6px; height: 46px; }
@@ -509,11 +532,27 @@ button:hover, .topbar a:hover, summary:hover { background-color: var(--hover); }
 .gallery-controls button { width: 30px; height: 30px; border-radius: 50%; }
 .gallery-controls button:nth-of-type(2) { color: var(--blue); background: var(--hover); }
 .gallery-controls button:nth-of-type(2):hover { background: var(--blue); color: var(--panel); }
+.gallery-pages { display: flex; flex: none; align-items: center; justify-content: center; gap: 10px; border-top: 1px solid var(--hairline); font: 12px var(--mono); }
+.gallery-pages button { width: 40px; height: 38px; color: var(--blue); }
+.gallery-pages button:disabled { opacity: .4; cursor: default; }
+.gallery-controls button.gallery-full {
+  position: absolute;
+  right: 12px;
+  width: 54px;
+  gap: 4px;
+  border-radius: 7px;
+  color: var(--blue);
+  font: 650 12px var(--mono);
+}
+.gallery-controls .gallery-full[aria-pressed="true"] { color: var(--green); background: var(--hover); }
+.gallery-full[aria-busy="true"] svg { animation: loading-hd .9s linear infinite; }
+@keyframes loading-hd { to { transform: rotate(1turn); } }
 .gallery-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(82px,1fr));
   align-content: start;
-  height: 100%;
+  min-height: 0;
+  flex: 1;
   padding: 10px;
   overflow-y: auto;
   gap: 8px;
@@ -522,6 +561,30 @@ button:hover, .topbar a:hover, summary:hover { background-color: var(--hover); }
 .gallery-grid img { width: 100%; height: 100%; object-fit: cover; }
 .gallery-grid button[aria-current="true"] { box-shadow: 0 0 0 2px var(--blue); }
 .gallery-grid button:hover { transform: translateY(-2px); }
+.gallery-paged { container: photos / size; }
+.gallery-paged .gallery-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.gallery-paged .gallery-grid button { aspect-ratio: auto; }
+@container photos (aspect-ratio < 1/1) {
+  .gallery-paged .gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+  }
+}
+.gallery-notice {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  white-space: nowrap;
+}
 @container app (min-width: 700px) {
   .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(180px,1fr)); padding: 16px; gap: 14px; }
 }
@@ -689,7 +752,7 @@ button:hover, .topbar a:hover, summary:hover { background-color: var(--hover); }
 }
 @media (max-height: 375px) {
   .shortcuts { display: none; }
-  .lab-link { height: 33px; }
+  .lab-strip { height: 36px; }
   .palette { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {

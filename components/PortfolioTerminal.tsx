@@ -3,12 +3,12 @@
 import { memo, useEffect } from "react";
 import {
   CircleQuestionMark, CodeXml, CornerDownLeft, FolderCode, UserRound,
-  Terminal, Trash2, ExternalLink, ChevronRight, Rocket, Boxes
+  Terminal, Trash2, ExternalLink, ChevronRight, Rocket, Boxes, Siren
 } from "lucide-react";
 import { PokoWindow } from "@/components/PokoWindow";
 import { useTerminal, type TerminalLine } from "@/hooks/useTerminal";
 import type { LabSession } from "@/hooks/useDevOpsLab";
-import { labStatus } from "@/lib/lab";
+import { labStatus, readyPods } from "@/lib/lab";
 import type { AppId, AppState, AppWindowProps } from "@/lib/types";
 
 type PortfolioTerminalProps = AppWindowProps & {
@@ -126,12 +126,22 @@ export function PortfolioTerminal({ apps, onLaunch, labSession, ...props }: Port
             <button className="send-command" title="Run command" aria-label="Run command"><CornerDownLeft size={16} /></button>
           </form>
         </div>
-        <button className="lab-link" onClick={() => onLaunch("lab")} data-state={lab.status} title="Open DevOps Lab simulation">
-          <Rocket size={16} />DevOps Lab
-          <span>{labStatus(lab)}</span>
-          <b><Boxes size={15} />{lab.replicas} {lab.replicas === 1 ? "pod" : "pods"}</b>
-          <ChevronRight size={15} />
-        </button>
+        <div className="lab-strip">
+          <button className="lab-link" onClick={() => onLaunch("lab")} data-state={readyPods(lab) < lab.replicas ? "failed" : lab.status}
+            title="Open DevOps Lab simulation">
+            <Rocket size={16} />DevOps Lab
+            <span>{labStatus(lab)}</span>
+            <b><Boxes size={15} />{readyPods(lab)}/{lab.replicas} ready</b>
+            <ChevronRight size={15} />
+          </button>
+          {!lab.drill && lab.status !== "running" && lab.status !== "failed" &&
+            <button className="drill-shortcut" title="Start on-call drill" onClick={() => {
+              labSession.dispatch({ type: "incident", command: "start" });
+              onLaunch("lab");
+            }}>
+              <Siren size={15} />On-call
+            </button>}
+        </div>
         <footer className="shortcuts">
           <Terminal size={17} aria-hidden="true" />
           {shortcuts.map(({ name, Icon }) => (

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { useDevOpsLab } from "@/hooks/useDevOpsLab";
+import { useDataSaver } from "@/hooks/useDataSaver";
 import { BootScreen } from "@/components/BootScreen";
 import { GalleryApp } from "@/components/GalleryApp";
 import { MonitorApp } from "@/components/MonitorApp";
@@ -25,6 +26,7 @@ function subscribeLayout(notify: () => void) {
 
 export function PokoDesktop() {
   const labSession = useDevOpsLab();
+  const data = useDataSaver();
   const [booting, setBooting] = useState(true);
   const finishBoot = useCallback(() => setBooting(false), []);
   const [theme, setTheme] = useState<Theme>("light");
@@ -106,19 +108,24 @@ export function PokoDesktop() {
 
   return (
     <main className="poko-os" data-theme={theme}>
-      <picture>
+      {data.mode && <picture key={data.saving ? "lite" : "normal"}>
+        {data.saving ? <source type="image/avif" srcSet="/images/wallpaper-lite.avif" /> : <>
+          <source type="image/avif" media="(max-width: 960px), (max-width: 1600px) and (max-height: 900px)" srcSet="/images/wallpaper-small.avif" />
+          <source type="image/avif" srcSet="/images/wallpaper-wide.avif" />
+        </>}
         <source media="(max-width: 960px), (max-width: 1600px) and (max-height: 900px)" srcSet="/images/wallpaper-small.webp" />
         <img
           className="wallpaper"
-          src="/images/vrchat/vrchat-24.webp"
+          src={data.saving ? "/images/wallpaper-small.webp" : "/images/vrchat/vrchat-24.webp"}
           alt=""
           fetchPriority="high"
           draggable={false}
         />
-      </picture>
+      </picture>}
       <img className="desktop-logo" src="/images/poko-mark.webp" alt="Poko" draggable={false} />
       <div inert={booting}>
         <PokoTopBar
+          data={data}
           activeApp={active}
           apps={apps}
           theme={theme}
@@ -134,7 +141,7 @@ export function PokoDesktop() {
           apps={session}
           labSession={labSession}
         />
-        <GalleryApp {...windowProps("gallery")} paused={covered("gallery")} />
+        <GalleryApp {...windowProps("gallery")} paused={covered("gallery")} saving={data.saving} />
         <MonitorApp {...windowProps("monitor")} apps={session} onLaunch={launchApp} paused={covered("monitor")} />
         {stack.includes("lab") && <DevOpsLab {...windowProps("lab")} {...labSession} />}
       </div>

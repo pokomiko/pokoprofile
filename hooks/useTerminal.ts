@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { processes, type AppId, type AppState } from "@/lib/types";
-import { canRollback, labStatus, maxPods, podNames } from "@/lib/lab";
+import { canRollback, incidentCommands, labReducer, labStatus, maxPods, podNames, podStatus, readyPods } from "@/lib/lab";
 import type { LabSession } from "@/hooks/useDevOpsLab";
 import { pageTiming } from "@/lib/pageTiming";
 
@@ -453,9 +453,35 @@ function createCommands() {
     lab: {
       aliases: ["pipeline"],
       description: "Open the DevOps simulator",
-      detail: "Local simulation only. Try deploy, deploy fail, pods, scale 3, logs and rollback.",
+      detail: "Local simulation only. Try incident, deploy, deploy fail, pods, scale 3, logs and rollback.",
       run() {
         return { launch: "lab" };
+      }
+    },
+    incident: {
+      description: "Start a local on-call drill",
+      usage: `incident [${incidentCommands.join("|")}]`,
+      detail: "Inspect web-01, apply a repair, then verify readiness. Reset returns to the pipeline.",
+      run({ args, lab, dispatch }) {
+        const command = args[0]?.toLowerCase() ?? "start";
+        if (args.length > 1 || !incidentCommands.includes(command)) {
+          return [text(`usage: incident [${incidentCommands.join("|")}]`, "warning")];
+        }
+        if (!args.length && lab.drill) return { launch: "lab" };
+        const action = { type: "incident", command } as const;
+        const next = labReducer(lab, action);
+        if (next === lab) {
+          if (!lab.drill) return [text(lab.status === "running" || lab.status === "failed"
+            ? "Finish or roll back the deployment first." : "Start a drill with incident.", "warning")];
+          return [text("Step unavailable. Check pods and logs, or use incident reset.", "warning")];
+        }
+        dispatch(action);
+        if (!args.length) return { launch: "lab" };
+        const message = next.events.at(-1)!;
+        return [
+          text(`Lab: ${labStatus(next)} | ${readyPods(next)}/${next.replicas} ready`, "accent"),
+          text(message.message, message.tag === "Error" ? "error" : undefined)
+        ];
       }
     },
     deploy: {
@@ -463,6 +489,7 @@ function createCommands() {
       usage: "deploy [fail|cancel]",
       detail: "Deploy a demo release, simulate a failed readiness probe, or cancel a running rollout.",
       run({ args, lab, dispatch }) {
+        if (lab.drill) return [text("Exit the drill first: incident reset", "warning")];
         if (args.length > 1 || (args.length && !["fail", "cancel"].includes(args[0]))) {
           return [text("usage: deploy [fail|cancel]", "warning")];
         }
@@ -481,14 +508,18 @@ function createCommands() {
       run({ lab }) {
         return [
           text(`Lab: ${labStatus(lab)} | Active image: poko-portfolio:v${lab.version}`, "accent"),
-          group(["NAME      READY   STATUS   PORT", ...podNames(lab).map((name) => `${name}    1/1     Ready    3000`)])
+          group(["NAME      READY   STATUS             PORT", ...podNames(lab).map((name) => {
+            const status = podStatus(lab, name);
+            return `${name}    ${status === "Ready" ? 1 : 0}/1     ${status.padEnd(18)} 3000`;
+          })])
         ];
       }
     },
     scale: {
       description: "Scale the simulated deployment",
       usage: `scale <1-${maxPods}>`,
-      run({ args, dispatch }) {
+      run({ args, lab, dispatch }) {
+        if (lab.drill) return [text("Exit the drill first: incident reset", "warning")];
         const replicas = Number(args[0]);
         if (args.length !== 1 || !Number.isInteger(replicas) || replicas < 1 || replicas > maxPods) {
           return [text(`usage: scale <1-${maxPods}>`, "warning")];
@@ -509,6 +540,7 @@ function createCommands() {
     rollback: {
       description: "Restore the last stable lab release",
       run({ lab, dispatch }) {
+        if (lab.drill) return [text("Exit the drill first: incident reset", "warning")];
         if (!canRollback(lab)) {
           return [text(lab.status === "running" ? "Lab: cancel the rollout first." : "Lab: no release to roll back.", "warning")];
         }
@@ -641,9 +673,9 @@ function completions(words: string[], word: string, cwd: string) {
   if (!words.length || command === "help" || command === "info") {
     return allCommandTokens.filter((name) => name.startsWith(word.toLowerCase()));
   }
-  if (command === "open" || command === "theme" || command === "deploy") {
-    const choices = command === "open" ? openTargets : command === "deploy" ? ["fail", "cancel"] : themes;
-    return choices.filter((name) => name.startsWith(word.toLowerCase()));
+  if (command === "open" || command === "theme" || command === "deploy" || command === "incident") {
+    const options = { open: openTargets, theme: themes, deploy: ["fail", "cancel"], incident: incidentCommands };
+    return options[command].filter((name) => name.startsWith(word.toLowerCase()));
   }
   if (command !== "cd" && command !== "cat" && command !== "ls") return [];
   if (word === "~" || word === "." || word === "..") return [`${word}/`];
