@@ -3,15 +3,18 @@
 import { memo, useEffect } from "react";
 import {
   CircleQuestionMark, CodeXml, CornerDownLeft, FolderCode, UserRound,
-  Terminal, Trash2, ExternalLink
+  Terminal, Trash2, ExternalLink, ChevronRight, Rocket, Boxes
 } from "lucide-react";
 import { PokoWindow } from "@/components/PokoWindow";
 import { useTerminal, type TerminalLine } from "@/hooks/useTerminal";
+import type { LabSession } from "@/hooks/useDevOpsLab";
+import { labStatus } from "@/lib/lab";
 import type { AppId, AppState, AppWindowProps } from "@/lib/types";
 
 type PortfolioTerminalProps = AppWindowProps & {
   onLaunch: (app: AppId) => void;
   apps: Record<AppId, AppState>;
+  labSession: LabSession;
 };
 
 const shortcuts = [
@@ -26,14 +29,16 @@ function Prompt({ value }: { value: string }) {
   return <span className="terminal-prompt">{user}<span>:</span><b>{path.slice(0, -1)}</b><span>$</span></span>;
 }
 
-const TerminalLineView = memo(function TerminalLineView({ line }: { line: TerminalLine }) {
+const TerminalLineView = memo(function TerminalLineView({ line, onFortune }: { line: TerminalLine; onFortune?: () => void }) {
   switch (line.kind) {
     case "command":
       return <div className="command-line"><Prompt value={line.prompt ?? "poko@poko-os:~$"} /> {line.command}</div>;
     case "fetch":
       return (
         <div className="neofetch">
-          <img className="fetch-mark" src="/images/poko-shell.svg" width={168} height={144} alt="" draggable={false} />
+          <button className="fetch-mark" title="Poko's DevOps fortune" aria-label="Poko's DevOps fortune" onClick={onFortune}>
+            <img src="/images/poko-shell.svg" width={168} height={144} alt="" draggable={false} />
+          </button>
           <div className="fetch-info">
             <strong>poko<span>@</span>poko-os</strong>
             <dl>
@@ -61,11 +66,12 @@ const TerminalLineView = memo(function TerminalLineView({ line }: { line: Termin
   }
 });
 
-export function PortfolioTerminal({ apps, onLaunch, ...props }: PortfolioTerminalProps) {
+export function PortfolioTerminal({ apps, onLaunch, labSession, ...props }: PortfolioTerminalProps) {
+  const { lab } = labSession;
   const {
     prompt, cmdInput, setCmdInput, inputRef, contentRef, terminalLines, activeTheme,
     runCommand, focusCommandInput, scrollToBottom, handleKeydown
-  } = useTerminal({ onLaunch, apps });
+  } = useTerminal({ onLaunch, apps, labSession });
 
   useEffect(() => {
     if (props.state === "open" && props.active) {
@@ -89,11 +95,13 @@ export function PortfolioTerminal({ apps, onLaunch, ...props }: PortfolioTermina
           ref={contentRef}
           className="terminal-output"
           onClick={(event) => {
-            if (!window.getSelection()?.toString() && !(event.target as Element).closest("a")) focusCommandInput();
+            if (!window.getSelection()?.toString() && !(event.target as Element).closest("a, button")) focusCommandInput();
           }}
         >
           <div role="log" aria-label="Terminal output">
-            {terminalLines.map((line, index) => <TerminalLineView key={index} line={line} />)}
+            {terminalLines.map((line, index) => (
+              <TerminalLineView key={index} line={line} onFortune={line.kind === "fetch" ? () => runCommand("fortune") : undefined} />
+            ))}
           </div>
           <form className="terminal-input" onSubmit={(event) => { event.preventDefault(); runCommand(); }}>
             <label>
@@ -118,6 +126,12 @@ export function PortfolioTerminal({ apps, onLaunch, ...props }: PortfolioTermina
             <button className="send-command" title="Run command" aria-label="Run command"><CornerDownLeft size={16} /></button>
           </form>
         </div>
+        <button className="lab-link" onClick={() => onLaunch("lab")} data-state={lab.status} title="Open DevOps Lab simulation">
+          <Rocket size={16} />DevOps Lab
+          <span>{labStatus(lab)}</span>
+          <b><Boxes size={15} />{lab.replicas} {lab.replicas === 1 ? "pod" : "pods"}</b>
+          <ChevronRight size={15} />
+        </button>
         <footer className="shortcuts">
           <Terminal size={17} aria-hidden="true" />
           {shortcuts.map(({ name, Icon }) => (

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
+import { useDevOpsLab } from "@/hooks/useDevOpsLab";
 import { BootScreen } from "@/components/BootScreen";
 import { GalleryApp } from "@/components/GalleryApp";
 import { MonitorApp } from "@/components/MonitorApp";
@@ -8,8 +10,12 @@ import { PokoTopBar } from "@/components/PokoTopBar";
 import { PortfolioTerminal } from "@/components/PortfolioTerminal";
 import { compactQuery, type AppId, type AppState, type AppWindowProps, type Theme } from "@/lib/types";
 
+const DevOpsLab = dynamic(() => import("@/components/DevOpsLab").then((module) => module.DevOpsLab));
+
 const defaultStack: AppId[] = ["monitor", "gallery", "terminal"];
-const initialApps: Record<AppId, AppState> = { terminal: "open", gallery: "open", monitor: "open" };
+const initialApps: Record<AppId, AppState> = {
+  terminal: "open", gallery: "open", monitor: "open", lab: "closed"
+};
 
 function subscribeLayout(notify: () => void) {
   const media = window.matchMedia(compactQuery);
@@ -18,14 +24,17 @@ function subscribeLayout(notify: () => void) {
 }
 
 export function PokoDesktop() {
+  const labSession = useDevOpsLab();
   const [booting, setBooting] = useState(true);
   const finishBoot = useCallback(() => setBooting(false), []);
   const [theme, setTheme] = useState<Theme>("light");
   const [apps, setApps] = useState(initialApps);
   const [stack, setStack] = useState(defaultStack);
+  const [maximized, setMaximized] = useState<Partial<Record<AppId, boolean>>>({});
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [showDesktop, setShowDesktop] = useState(false);
-  const compact = useSyncExternalStore(subscribeLayout, () => window.matchMedia(compactQuery).matches, () => false);
+  // Avoid a speculative gallery request before the browser reports its layout.
+  const compact = useSyncExternalStore(subscribeLayout, () => window.matchMedia(compactQuery).matches, () => true);
   const active = showDesktop ? undefined : stack.findLast((id) => apps[id] === "open");
 
   const focusApp = useCallback((app: AppId) => {
@@ -42,6 +51,7 @@ export function PokoDesktop() {
     setShowDesktop(false);
     setApps(initialApps);
     setStack(defaultStack);
+    setMaximized({});
     setLayoutVersion((current) => current + 1);
   }
 
@@ -70,10 +80,15 @@ export function PokoDesktop() {
     return (showDesktop || (compact && active !== id)) && apps[id] === "open" ? "minimized" : apps[id];
   }
 
+  function covered(id: AppId) {
+    return booting || stack.slice(stack.indexOf(id) + 1).some((other) => apps[other] === "open" && maximized[other]);
+  }
+
   const session = {
     terminal: displayState("terminal"),
     gallery: displayState("gallery"),
-    monitor: displayState("monitor")
+    monitor: displayState("monitor"),
+    lab: displayState("lab")
   };
 
   function windowProps(id: AppId): AppWindowProps {
@@ -81,21 +96,26 @@ export function PokoDesktop() {
       state: session[id],
       zIndex: 10 + stack.indexOf(id),
       active: !booting && active === id,
+      maximized: maximized[id] ?? false,
       layoutVersion,
       onFocus: () => focusApp(id),
+      onMaximize: (value) => setMaximized((current) => ({ ...current, [id]: value })),
       onHide: (state) => setApps((current) => ({ ...current, [id]: state }))
     };
   }
 
   return (
     <main className="poko-os" data-theme={theme}>
-      <img
-        className="wallpaper"
-        src="/images/vrchat/vrchat-24.webp"
-        alt=""
-        fetchPriority="high"
-        draggable={false}
-      />
+      <picture>
+        <source media="(max-width: 960px), (max-width: 1600px) and (max-height: 900px)" srcSet="/images/wallpaper-small.webp" />
+        <img
+          className="wallpaper"
+          src="/images/vrchat/vrchat-24.webp"
+          alt=""
+          fetchPriority="high"
+          draggable={false}
+        />
+      </picture>
       <img className="desktop-logo" src="/images/poko-mark.webp" alt="Poko" draggable={false} />
       <div inert={booting}>
         <PokoTopBar
@@ -112,9 +132,11 @@ export function PokoDesktop() {
           {...windowProps("terminal")}
           onLaunch={launchApp}
           apps={session}
+          labSession={labSession}
         />
-        <GalleryApp {...windowProps("gallery")} />
-        <MonitorApp {...windowProps("monitor")} apps={session} onLaunch={launchApp} />
+        <GalleryApp {...windowProps("gallery")} paused={covered("gallery")} />
+        <MonitorApp {...windowProps("monitor")} apps={session} onLaunch={launchApp} paused={covered("monitor")} />
+        {stack.includes("lab") && <DevOpsLab {...windowProps("lab")} {...labSession} />}
       </div>
       {booting && <BootScreen onComplete={finishBoot} />}
     </main>

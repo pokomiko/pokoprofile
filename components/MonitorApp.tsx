@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Activity, Clock3, Cpu, List, MemoryStick, Rows2 } from "lucide-react";
+import { Activity, Clock3, Cpu, Gauge, List, MemoryStick, Rows2 } from "lucide-react";
 import { PokoWindow } from "@/components/PokoWindow";
 import { useClientMetrics } from "@/hooks/useClientMetrics";
+import { pageTiming } from "@/lib/pageTiming";
 import { processes, type AppId, type AppState, type AppWindowProps } from "@/lib/types";
 
 const cpuLabels = {
@@ -31,22 +32,43 @@ function Meter({ value, history, chart }: { value: number | null; history: numbe
   );
 }
 
+function NavigationTiming() {
+  const timings = pageTiming();
+  if (!timings.length) return <div className="processes">Navigation timing unavailable</div>;
+  const total = Math.max(1, ...timings.map(({ value }) => value));
+  return (
+    <dl className="page-timing" aria-label="Browser timings since navigation">
+      {timings.map(({ name, value, label }) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>
+            <span aria-hidden="true"><i style={{ transform: `scaleX(${value / total})` }} /></span>
+            {label}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 type MonitorProps = AppWindowProps & {
+  paused: boolean;
   apps: Record<AppId, AppState>;
   onLaunch: (app: AppId) => void;
 };
 
-export function MonitorApp({ apps, onLaunch, ...props }: MonitorProps) {
+export function MonitorApp({ apps, onLaunch, paused, ...props }: MonitorProps) {
   const [chart, setChart] = useState(false);
-  const [list, setList] = useState(false);
+  const [view, setView] = useState<"usage" | "processes" | "timing">("usage");
   const { cpuLoad, cpuSource, cores, uptime, memoryMB, memoryPercent, cpuHistory, memoryHistory } =
-    useClientMetrics(props.state === "open");
+    useClientMetrics(!paused && props.state === "open", view === "usage");
   const time = [Math.floor(uptime / 3600), Math.floor(uptime / 60) % 60, uptime % 60]
     .map((n) => String(n).padStart(2, "0")).join(":");
-  const modeLabel = chart ? "Show usage meters" : "Show history";
-  const ModeIcon = chart ? Rows2 : Activity;
-  const listLabel = list ? "Show usage" : "Show processes";
-  const ListIcon = list ? Activity : List;
+  const modeLabel = view !== "usage" ? "Show usage" : chart ? "Show usage meters" : "Show history";
+  const ModeIcon = view === "usage" && !chart ? Activity : Rows2;
+  const listLabel = view === "processes" ? "Show usage" : "Show processes";
+  const ListIcon = view === "processes" ? Activity : List;
+  const timingLabel = view === "timing" ? "Return to usage" : "Show page load timings";
 
   return (
     <PokoWindow
@@ -56,17 +78,18 @@ export function MonitorApp({ apps, onLaunch, ...props }: MonitorProps) {
       title="System Monitor"
       actions={
         <>
-          {!list && <button title={modeLabel} aria-label={modeLabel} onClick={() => setChart(!chart)}>
+          {view !== "processes" && <button title={modeLabel} aria-label={modeLabel}
+            onClick={() => view === "usage" ? setChart(!chart) : setView("usage")}>
             <ModeIcon size={17} />
           </button>}
-          <button title={listLabel} aria-label={listLabel} onClick={() => setList(!list)}>
+          <button title={listLabel} aria-label={listLabel} onClick={() => setView(view === "processes" ? "usage" : "processes")}>
             <ListIcon size={17} />
           </button>
         </>
       }
     >
       <div className="monitor-app">
-        {list ? (
+        {view === "timing" ? <NavigationTiming /> : view === "processes" ? (
           <div className="processes">
             <div><span>PID</span><span>Process</span><span>State</span></div>
             {processes.filter(({ id }) => apps[id] !== "closed").map(({ id, pid, name }) => (
@@ -89,8 +112,11 @@ export function MonitorApp({ apps, onLaunch, ...props }: MonitorProps) {
           </div>
         </div>}
         <footer className="monitor-footer">
-          <span>{cores ? `${cores} logical cores` : "Browser session"}</span>
-          <span title="Session uptime"><Clock3 key={uptime} size={14} />{time}</span>
+          <button title={timingLabel} aria-label={timingLabel} aria-pressed={view === "timing"}
+            onClick={() => setView(view === "timing" ? "usage" : "timing")}>
+            <Gauge size={15} />{view === "timing" ? "Page timing" : cores ? `${cores} logical cores` : "Browser session"}
+          </button>
+          <span title="Session uptime"><Clock3 size={14} />{time}</span>
         </footer>
       </div>
     </PokoWindow>

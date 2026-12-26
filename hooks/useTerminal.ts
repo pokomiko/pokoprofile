@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { processes, type AppId, type AppState } from "@/lib/types";
+import { canRollback, labStatus, maxPods, podNames } from "@/lib/lab";
+import type { LabSession } from "@/hooks/useDevOpsLab";
+import { pageTiming } from "@/lib/pageTiming";
 
 export type TerminalTone = "accent" | "muted" | "success" | "warning" | "error";
 
@@ -16,10 +19,11 @@ export type TerminalLine =
 type TerminalOptions = {
   onLaunch: (app: AppId) => void;
   apps: Record<AppId, AppState>;
+  labSession: LabSession;
 };
 
 type Theme = (typeof themes)[number];
-type CommandContext = {
+type CommandContext = LabSession & {
   args: string[];
   cwd: string;
   previousDir?: string;
@@ -41,6 +45,8 @@ type CommandDefinition = {
 };
 
 const home = "/home/poko/portfolio";
+const maxHistory = 100;
+const maxScrollback = 300;
 const themes = ["aqua", "violet", "mono", "light", "dark"] as const;
 const appIds = processes.map(({ id }) => id);
 const portfolioLinks = {
@@ -102,7 +108,7 @@ const portfolio = {
       "[live] Poko Website        OS-style Next.js profile shell",
       "[live] Client Monitor      browser-side CPU/RAM dashboard",
       "[live] VRChat Gallery      optimized WebP media library",
-      "[focus] DevOps Lab         CI/CD, containers, observability practice"
+      "[demo] DevOps Lab          CI/CD and pod simulator (open lab)"
     ])],
     "poko-os.txt": [text("PokoOS: a Next.js desktop with a portfolio shell, gallery and client monitor.")]
   },
@@ -213,7 +219,7 @@ function createCommands() {
           text("PokoOS shell · System Engineer portfolio", "accent"),
           group(commandNames.map((name) => `${name.padEnd(11)} ${commands[name].description}`)),
           empty(),
-          text("Try: ls, cd projects, cat README.md, gallery, top, theme light", "muted")
+          text("Try: lab, deploy, pods, ls, cd projects, cat README.md, gallery, top, theme light", "muted")
         ];
       }
     },
@@ -444,10 +450,85 @@ function createCommands() {
         return { launch: "monitor" };
       }
     },
+    lab: {
+      aliases: ["pipeline"],
+      description: "Open the DevOps simulator",
+      detail: "Local simulation only. Try deploy, deploy fail, pods, scale 3, logs and rollback.",
+      run() {
+        return { launch: "lab" };
+      }
+    },
+    deploy: {
+      description: "Run a simulated CI/CD pipeline",
+      usage: "deploy [fail|cancel]",
+      detail: "Deploy a demo release, simulate a failed readiness probe, or cancel a running rollout.",
+      run({ args, lab, dispatch }) {
+        if (args.length > 1 || (args.length && !["fail", "cancel"].includes(args[0]))) {
+          return [text("usage: deploy [fail|cancel]", "warning")];
+        }
+        if (args[0] === "cancel") {
+          if (lab.status !== "running") return [text("No rollout in progress.", "warning")];
+          dispatch({ type: "cancel" });
+          return [text("Lab: rollout cancelled.", "muted")];
+        }
+        if (lab.status === "running") return [text("Lab: already running. Try logs or deploy cancel.", "warning")];
+        dispatch({ type: "run", badProbe: args[0] === "fail" });
+        return { launch: "lab" };
+      }
+    },
+    pods: {
+      description: "List simulated Kubernetes pods",
+      run({ lab }) {
+        return [
+          text(`Lab: ${labStatus(lab)} | Active image: poko-portfolio:v${lab.version}`, "accent"),
+          group(["NAME      READY   STATUS   PORT", ...podNames(lab).map((name) => `${name}    1/1     Ready    3000`)])
+        ];
+      }
+    },
+    scale: {
+      description: "Scale the simulated deployment",
+      usage: `scale <1-${maxPods}>`,
+      run({ args, dispatch }) {
+        const replicas = Number(args[0]);
+        if (args.length !== 1 || !Number.isInteger(replicas) || replicas < 1 || replicas > maxPods) {
+          return [text(`usage: scale <1-${maxPods}>`, "warning")];
+        }
+        dispatch({ type: "scale", replicas });
+        return [text(`Lab: ${replicas}/${replicas} ready on port 3000.`, "success")];
+      }
+    },
+    logs: {
+      description: "Read recent DevOps Lab events",
+      run({ lab }) {
+        return [
+          text(`Lab: ${labStatus(lab)}`, "accent"),
+          ...lab.events.slice(-10).map(({ tag, message }) => text(`[${tag}] ${message}`, tag === "Error" ? "error" : undefined))
+        ];
+      }
+    },
+    rollback: {
+      description: "Restore the last stable lab release",
+      run({ lab, dispatch }) {
+        if (!canRollback(lab)) {
+          return [text(lab.status === "running" ? "Lab: cancel the rollout first." : "Lab: no release to roll back.", "warning")];
+        }
+        dispatch({ type: "rollback" });
+        return [text(`Lab: restored v${lab.status === "failed" ? lab.version : lab.previous}.`, "success")];
+      }
+    },
     uname: {
       description: "Print kernel-style name",
       run() {
         return [text("PokoOS portfolio-kernel web-client")];
+      }
+    },
+    perf: {
+      description: "Show browser navigation timings",
+      run() {
+        const timings = pageTiming();
+        if (!timings.length) return [text("Navigation timing unavailable in this browser.", "muted")];
+        return [text("Browser timings since navigation", "accent"),
+          group(timings.map(({ name, label }) => `${name.padEnd(11)} ${label}`))];
       }
     },
     uptime: {
@@ -499,10 +580,11 @@ function createCommands() {
       description: "Print a tiny status line",
       run() {
         const lines = [
-          "Tiny interfaces can still have a pulse.",
-          "A profile site is a handshake, not a billboard.",
-          "Good UI answers before visitors have to ask.",
-          "The cleanest command is the one you remember."
+          "My happy place? A green pipeline and a quiet pager.",
+          "A backup is a promise. A restore test is proof.",
+          "Tiny deploys, tiny blast radius. Ship a little at a time.",
+          "If I do it three times, it gets a shell script.",
+          "Today's puzzle: deploy fail. Hint: compare the ports in logs."
         ];
 
         return [text(lines[Math.floor(Math.random() * lines.length)], "accent")];
@@ -559,8 +641,8 @@ function completions(words: string[], word: string, cwd: string) {
   if (!words.length || command === "help" || command === "info") {
     return allCommandTokens.filter((name) => name.startsWith(word.toLowerCase()));
   }
-  if (command === "open" || command === "theme") {
-    const choices = command === "open" ? openTargets : themes;
+  if (command === "open" || command === "theme" || command === "deploy") {
+    const choices = command === "open" ? openTargets : command === "deploy" ? ["fail", "cancel"] : themes;
     return choices.filter((name) => name.startsWith(word.toLowerCase()));
   }
   if (command !== "cd" && command !== "cat" && command !== "ls") return [];
@@ -574,7 +656,7 @@ function completions(words: string[], word: string, cwd: string) {
     .filter((name) => name.startsWith(word));
 }
 
-export function useTerminal({ onLaunch, apps }: TerminalOptions) {
+export function useTerminal({ onLaunch, apps, labSession }: TerminalOptions) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const history = useRef<string[]>([]);
@@ -602,6 +684,10 @@ export function useTerminal({ onLaunch, apps }: TerminalOptions) {
 
   useEffect(scrollToBottom, [scrollToBottom, terminalLines]);
 
+  function appendOutput(...lines: TerminalLine[]) {
+    setTerminalLines((current) => current.concat(lines).slice(-maxScrollback));
+  }
+
   function resetInput() {
     historyCursor.current = history.current.length;
     draft.current = "";
@@ -618,6 +704,7 @@ export function useTerminal({ onLaunch, apps }: TerminalOptions) {
     const [token, ...args] = command.split(" ");
     const name = resolveCommand(token);
     const result = name ? commands[name].run({
+      ...labSession,
       args,
       cwd,
       previousDir: previousDir.current,
@@ -632,12 +719,13 @@ export function useTerminal({ onLaunch, apps }: TerminalOptions) {
     }) : unknownCommand(token);
 
     history.current.push(command);
+    if (history.current.length > maxHistory) history.current.shift();
     resetInput();
     if (result === "clear") {
       setTerminalLines([]);
     } else {
       const output = Array.isArray(result) ? result : [];
-      setTerminalLines((current) => [...current, { kind: "command", command, prompt }, ...output]);
+      appendOutput({ kind: "command", command, prompt }, ...output);
       if (!Array.isArray(result)) {
         inputRef.current?.blur();
         onLaunch(result.launch);
@@ -678,7 +766,7 @@ export function useTerminal({ onLaunch, apps }: TerminalOptions) {
         });
       }
     } else if (matches.length > 1) {
-      setTerminalLines((current) => [...current, text(matches.join("  "), "muted")]);
+      appendOutput(text(matches.join("  "), "muted"));
     }
   }
 
@@ -689,7 +777,7 @@ export function useTerminal({ onLaunch, apps }: TerminalOptions) {
     } else if (event.ctrlKey && event.key.toLowerCase() === "c" && !window.getSelection()?.toString()
       && event.currentTarget.selectionStart === event.currentTarget.selectionEnd) {
       event.preventDefault();
-      setTerminalLines((current) => [...current, { kind: "command", command: `${cmdInput}^C`, prompt }]);
+      appendOutput({ kind: "command", command: `${cmdInput}^C`, prompt });
       resetInput();
     } else if (event.key === "ArrowUp") {
       event.preventDefault();

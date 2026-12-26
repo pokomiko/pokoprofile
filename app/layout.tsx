@@ -41,7 +41,7 @@ export const metadata: Metadata = {
       {
         url: "/images/poko-logo.webp",
         width: 1200,
-        height: 630,
+        height: 636,
         alt: "PokoProfile logo"
       }
     ]

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  Activity, AppWindow, CalendarDays, Images, LayoutPanelLeft, Monitor,
+  Activity, AppWindow, CalendarDays, Images, LayoutPanelLeft, Monitor, Rocket,
   Moon, PanelsTopLeft, SquareTerminal, Sun, Wifi, WifiOff
 } from "lucide-react";
 import type { AppId, AppState, Theme } from "@/lib/types";
@@ -22,7 +22,8 @@ type PokoTopBarProps = {
 const launchers = [
   { id: "terminal", label: "Terminal", Icon: SquareTerminal },
   { id: "gallery", label: "Gallery", Icon: Images },
-  { id: "monitor", label: "System Monitor", Icon: Activity }
+  { id: "monitor", label: "System Monitor", Icon: Activity },
+  { id: "lab", label: "DevOps Lab", Icon: Rocket }
 ] as const;
 
 const links = [

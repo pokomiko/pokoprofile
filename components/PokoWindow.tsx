@@ -14,10 +14,12 @@ type PokoWindowProps = AppWindowProps & {
   children: ReactNode;
 };
 
-export function PokoWindow({ id, state, title, actions, active, zIndex, onFocus, onHide, children }: PokoWindowProps) {
+export function PokoWindow({
+  id, state, title, actions, active, zIndex, maximized, onFocus, onHide, onMaximize, children
+}: PokoWindowProps) {
   const visible = state === "open";
   const [mounted, setMounted] = useState(visible);
-  const { windowRef, maximized, toggleMaximize, style, onStart, handlers } = useDraggableWindow(visible);
+  const { windowRef, toggleMaximize, style, onStart, handlers } = useDraggableWindow(visible, maximized, onMaximize);
 
   useLayoutEffect(() => {
     const node = windowRef.current;

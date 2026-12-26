@@ -6,32 +6,46 @@ import { PokoWindow } from "@/components/PokoWindow";
 import { useGalleryImages } from "@/hooks/useGalleryImages";
 import type { AppWindowProps } from "@/lib/types";
 
-function GalleryPhoto({ src, alt }: { src: string; alt: string }) {
-  const [shown, setShown] = useState({ src, alt });
+function GalleryPhoto({ src, thumb, alt }: { src: string; thumb: string; alt: string }) {
+  const backdrop = useRef<HTMLImageElement>(null);
+  const [large, setLarge] = useState(false);
+  const [shown, setShown] = useState({ src: thumb, alt });
 
   useEffect(() => {
-    if (src === shown.src) return;
+    const stage = backdrop.current;
+    if (!stage || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setLarge(Math.max(width, height) > 560);
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const target = large ? src : thumb;
+    if (target === shown.src || shown.src === src) return;
     const next = new Image();
     let canceled = false;
-    next.src = src;
+    next.src = target;
     next.decode().then(() => {
-      if (!canceled) setShown({ src, alt });
+      if (!canceled) setShown({ src: target, alt });
     }).catch(() => {
-      if (!canceled) setShown({ src, alt: "Image unavailable" });
+      if (!canceled) setShown({ src: target, alt: "Image unavailable" });
     });
     return () => { canceled = true; };
-  }, [src, alt, shown.src]);
+  }, [src, thumb, alt, large, shown.src]);
 
   return (
     <>
-      <img className="gallery-backdrop" src={shown.src} alt="" draggable={false} />
+      <img className="gallery-backdrop" ref={backdrop} src={shown.src} alt="" draggable={false} decoding="async" />
       <img className="gallery-photo" key={shown.src} src={shown.src} alt={shown.alt} draggable={false} decoding="async" />
     </>
   );
 }
 
-export function GalleryApp(props: AppWindowProps) {
-  const { images, currentIndex, grid, playing, step, select, setGrid, setPlaying } = useGalleryImages(props.state === "open");
+export function GalleryApp({ paused, ...props }: AppWindowProps & { paused: boolean }) {
+  const { images, currentIndex, grid, playing, step, select, setGrid, setPlaying } = useGalleryImages(!paused && props.state === "open");
   const swipeStart = useRef<number | null>(null);
   const gridLabel = grid ? "Show photo" : "Show thumbnails";
   const playLabel = playing ? "Pause slideshow" : "Play slideshow";
@@ -88,7 +102,7 @@ export function GalleryApp(props: AppWindowProps) {
               swipeStart.current = null;
             }}
           >
-            <GalleryPhoto src={current.src} alt={current.alt} />
+            <GalleryPhoto {...current} />
           </div>
           <footer className="gallery-controls">
             <span>{String(currentIndex + 1).padStart(2, "0")} / {images.length}</span>

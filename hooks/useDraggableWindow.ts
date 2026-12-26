@@ -28,13 +28,12 @@ function fit(bounds: Bounds): Bounds {
   };
 }
 
-export function useDraggableWindow(visible: boolean) {
+export function useDraggableWindow(visible: boolean, maximized: boolean, onMaximize: (value: boolean) => void) {
   const windowRef = useRef<HTMLElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const frame = useRef<number | null>(null);
   const before = useRef<DOMRect | null>(null);
   const animation = useRef<Animation | null>(null);
-  const [maximized, setMaximized] = useState(false);
   // CSS handles the default layout until the user moves a window.
   const [bounds, setBounds] = useState<Bounds>();
 
@@ -75,7 +74,7 @@ export function useDraggableWindow(visible: boolean) {
     if (!windowRef.current || gesture.current) return;
     before.current = windowRef.current.getBoundingClientRect();
     animation.current?.cancel();
-    setMaximized((value) => !value);
+    onMaximize(!maximized);
   }
 
   function start(event: ReactPointerEvent, mode: Gesture["mode"]) {
@@ -139,7 +138,7 @@ export function useDraggableWindow(visible: boolean) {
   }
 
   return {
-    windowRef, maximized, toggleMaximize,
+    windowRef, toggleMaximize,
     style: maximized ? undefined : bounds,
     onStart: start,
     handlers: { onPointerMove: move, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish }

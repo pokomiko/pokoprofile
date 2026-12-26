@@ -33,7 +33,7 @@ function append(history: number[], value: number | null) {
   return value === null ? history : [...history, value].slice(-historySize);
 }
 
-export function useClientMetrics(enabled: boolean) {
+export function useClientMetrics(enabled: boolean, measureUsage: boolean) {
   const [metrics, setMetrics] = useState<ClientMetrics>({
     cpuLoad: null,
     cpuSource: "delay",
@@ -49,6 +49,15 @@ export function useClientMetrics(enabled: boolean) {
     if (!enabled) return;
 
     function start() {
+      if (!measureUsage) {
+        const tick = () => setMetrics((previous) => ({
+          ...previous, uptime: Math.floor(performance.now() / 1000)
+        }));
+        tick();
+        const timer = window.setInterval(tick, sampleMs);
+        return () => window.clearInterval(timer);
+      }
+
       let lastTick = performance.now();
       let busyMs = 0;
       let probes = 0;
@@ -149,7 +158,7 @@ export function useClientMetrics(enabled: boolean) {
       document.removeEventListener("visibilitychange", syncVisibility);
       stop?.();
     };
-  }, [enabled]);
+  }, [enabled, measureUsage]);
 
   return metrics;
 }

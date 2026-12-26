@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { compactQuery } from "@/lib/types";
 import manifest from "@/public/images/vrchat/manifest.json";
 
 const classicImages = Array.from({ length: 10 }, (_, index) => ({
@@ -37,7 +38,11 @@ export function useGalleryImages(visible: boolean) {
   }, [currentIndex, visible, playing, grid, step]);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setPlaying(false);
+    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
+    if (window.matchMedia(`${compactQuery}, (prefers-reduced-motion: reduce)`).matches || connection?.saveData ||
+        ["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "")) {
+      setPlaying(false);
+    }
   }, []);
 
   function select(index: number) {

@@ -1,0 +1,166 @@
+.sim, .toolbar, .meta, .options, .clusterHeader, .stepper, .lab h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sim {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--violet);
+  gap: 4px;
+}
+.lab {
+  height: 100%;
+  background: var(--surface);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 13px;
+}
+.content {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 16px 24px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.lab h3 { font-weight: 650; }
+.lab button { gap: 6px; font-weight: 600; }
+.lab button:disabled { opacity: .55; cursor: default; transform: none; }
+.toolbar { justify-content: space-between; }
+.toolbar h3 { font: 700 18px/1.4 var(--mono); }
+.meta { font: 12px var(--mono); color: var(--muted); gap: 6px; margin-top: 4px; }
+.meta span { color: var(--muted); opacity: .55; }
+.meta b { color: var(--green); }
+.meta [data-state="running"], .clusterHeader svg, .logTitle svg { color: var(--blue); }
+.meta [data-state="failed"], .meta [data-state="cancelled"] { color: var(--error); }
+.run, .cancel {
+  height: 37px;
+  min-width: 128px;
+  padding-inline: 12px;
+  border: 1px solid var(--rim);
+  box-shadow: inset 0 1px var(--glint), 0 2px 3px #1e6faa17;
+}
+.run { color: #134575; background: linear-gradient(#cbeeff, #99d3ff); }
+.cancel { color: var(--error); background: var(--surface); }
+.run:hover, .cancel:hover { transform: translateY(-1px); filter: saturate(1.35); }
+.pipeline {
+  display: flex;
+  margin-block: 16px 12px;
+  padding-block: 12px;
+  background-image: radial-gradient(var(--hairline) .8px, transparent .9px);
+  background-size: 12px 12px;
+  border-block: 1px solid var(--hairline);
+}
+.pipeline li {
+  --size: 44px;
+  flex: 1;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pipeline li + li::before {
+  content: "";
+  position: absolute;
+  width: calc(100% - var(--size) - 14px);
+  right: calc(50% + var(--size) / 2 + 7px);
+  top: calc(var(--size) / 2);
+  border-top: 2px dashed var(--track);
+}
+.pipeline li:not([data-state="pending"])::before { border-top: 2px solid var(--green); }
+.node {
+  width: var(--size);
+  height: var(--size);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  box-shadow: inset 0 1px var(--glint), 0 2px 4px #33679919;
+  color: var(--blue);
+}
+.pipeline [data-state="passed"] .node { color: var(--green); background: color-mix(in srgb, var(--panel), #78f8c5 26%); }
+.pipeline [data-state="running"] .node { box-shadow: 0 0 0 4px var(--hover); border-color: var(--blue); }
+.pipeline [data-state="failed"] .node { color: var(--error); background: color-mix(in srgb, var(--panel), #ff86a6 25%); }
+.badge { position: absolute; bottom: -1px; right: -3px; background: currentColor; border-radius: 50%; padding: 2px; stroke: var(--panel); }
+[data-state="running"] .badge { animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+.options, .clusterHeader { font-weight: 550; flex-wrap: wrap; }
+.options button { height: 30px; padding-inline: 10px; }
+.ports, .stepper { display: flex; border-radius: 8px; background: var(--key); border: 1px solid var(--hairline); font: 12px var(--mono); }
+.ports button[aria-pressed="true"] { background: var(--hover); color: var(--blue); box-shadow: inset 0 0 0 1px var(--hairline); }
+.undo, .stepper { margin-left: auto; }
+.undo { color: var(--violet); }
+.fault {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--error);
+  font-size: 12px;
+  padding-top: 9px;
+}
+.fault button { padding: 6px 9px; background: color-mix(in srgb, var(--error) 10%, transparent); flex: none; }
+.cluster { margin-block: 12px; border-block: 1px solid var(--hairline); padding: 10px 0; }
+.clusterHeader code, .clusterHeader > span { font: 12px var(--mono); color: var(--muted); }
+.clusterHeader > span { color: var(--violet); }
+.stepper { color: var(--green); font-weight: 600; }
+.stepper button { width: 30px; height: 30px; color: var(--blue); }
+.pods { display: flex; justify-content: center; gap: min(6cqi, 44px); margin-top: 9px; }
+.pods li { text-align: center; font: 11px var(--mono); }
+.pods img { display: block; margin: 0 auto 3px; image-rendering: pixelated; animation: pop 380ms var(--ease); }
+.pods li:hover img { transform: translateY(-2px) rotate(-6deg); }
+.pods span::before { content: ""; display: inline-block; width: 6px; height: 6px; vertical-align: middle; margin-right: 4px; background: #37ba96; border-radius: 50%; }
+@keyframes pop { from { opacity: .35; transform: translateY(6px) scale(.8); } 55% { transform: translateY(-4px) scale(1.08); } }
+.logTitle { margin-bottom: 8px; }
+.log {
+  flex: 1 0 89px;
+  min-height: 89px;
+  padding: 9px 12px;
+  overflow: auto;
+  background: var(--key);
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  font: 12px/1.75 var(--mono);
+  overflow-wrap: anywhere;
+}
+.log div { display: grid; grid-template-columns: 8ch 1fr; gap: 6px; }
+.log b { color: var(--blue); }
+.log [data-tag="Error"] b { color: var(--error); }
+.log [data-tag="Ready"] b, .log [data-tag="Restore"] b { color: var(--green); }
+@container app (max-width: 450px) {
+  .content { padding: 14px 12px; }
+  .lab, .sim { font-size: 12px; }
+  .toolbar h3 { font-size: 15px; }
+  .toolbar button { min-width: 106px; padding: 0 7px; }
+  .meta, .ports, .stepper { font-size: 11px; }
+  .options, .clusterHeader { gap: 5px; }
+  .options button { padding: 0 7px; }
+  .pipeline { margin-top: 14px; }
+  .pipeline li { --size: 36px; font-size: 11px; }
+  .pods { gap: 3cqi; }
+  .pods li { font-size: 10px; }
+  .pods img { width: 42px; }
+  .log { font-size: 11px; padding: 7px; }
+}
+@container app (max-width: 350px) {
+  .sim { font-size: 11px; }
+  .sim svg, .run svg, .clusterHeader svg { display: none; }
+  .toolbar button { min-width: 93px; }
+  .meta { gap: 4px; }
+  .pods { justify-content: space-around; gap: 2px; }
+  .stepper { gap: 3px; }
+  .options button { padding-inline: 5px; }
+}
+@media (max-height: 620px) {
+  .content { padding-block: 9px; }
+  .pipeline { margin-block: 8px; padding-block: 6px; }
+  .cluster { margin-block: 7px; padding-block: 5px; }
+  .pods { margin-top: 4px; }
+  .fault { padding-top: 4px; }
+}
